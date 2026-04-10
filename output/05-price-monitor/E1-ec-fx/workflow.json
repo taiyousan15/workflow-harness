@@ -1,0 +1,368 @@
+{
+  "name": "E1 価格監視・裁定ボット",
+  "nodes": [
+    {
+      "name": "ワークフロー概要",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ],
+      "parameters": {
+        "content": "E1 — 価格監視・裁定ボット\n\nAmazon/楽天/FX価格を定期巡回\n裁定チャンス検出 → Slack/LINEアラート\n条件付き発注指示\n\nPA-API v5 + HTTP Request, Codeノードで閾値比較, Puppeteer代替可, n8n 1.2 AI価格予測統合",
+        "width": 420,
+        "height": 180,
+        "color": 3
+      }
+    },
+    {
+      "name": "価格監視・裁定ボット MCP Server",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 1,
+      "position": [
+        280,
+        280
+      ],
+      "parameters": {
+        "description": "Amazon・楽天・FX価格監視と裁定検出ツール。定期巡回、アラート、発注指示を統合したボットです。"
+      }
+    },
+    {
+      "name": "定期巡回トリガー",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        280,
+        440
+      ],
+      "parameters": {
+        "rule": {
+          "interval": 4,
+          "unit": "hours"
+        }
+      }
+    },
+    {
+      "name": "Sticky Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        60
+      ],
+      "parameters": {
+        "content": "=== 価格取得ツール ===",
+        "width": 340,
+        "height": 40
+      }
+    },
+    {
+      "name": "Amazon価格を取得",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        700,
+        140
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://webservices.amazon.co.jp/paapi5/itemlookup",
+        "authentication": "awsSignature",
+        "options": {
+          "bodyContentType": "json"
+        }
+      }
+    },
+    {
+      "name": "楽天価格を取得",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        700,
+        260
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://app.rakuten.co.jp/services/api/IchibaItem/Search/20220901",
+        "options": {}
+      }
+    },
+    {
+      "name": "FXレートを取得",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        700,
+        380
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.exchangerate-api.com/v4/latest/USD",
+        "options": {}
+      }
+    },
+    {
+      "name": "商品ページをスクレイピング",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// PuppeteerまたはCheerioでAmazon/楽天ページをスクレイピング\n// robots.txt遵守・Proxy使用を推奨"
+      }
+    },
+    {
+      "name": "Sticky Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        60
+      ],
+      "parameters": {
+        "content": "=== 裁定分析ツール ===",
+        "width": 340,
+        "height": 40
+      }
+    },
+    {
+      "name": "裁定機会を検出",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// 価格比較ロジック（最新Tips反映）\nconst amazon = $input.first().json.amazonPrice || 0;\nconst rakuten = $input.first().json.rakutenPrice || 0;\nconst threshold = 0.12; // 12%以上の差で裁定\nif (rakuten > 0 && (rakuten - amazon) / rakuten > threshold) {\n  return [{ json: { arbitrage: true, diff: rakuten - amazon, message: '裁定機会検出：Amazon安・楽天高' }}];\n}\nreturn [{ json: { arbitrage: false }}];"
+      }
+    },
+    {
+      "name": "価格差を計算",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        280
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { calculatedDiff: ($input.first().json.rakutenPrice || 0) - ($input.first().json.amazonPrice || 0) }}];"
+      }
+    },
+    {
+      "name": "価格変動を予測",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        400
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": "提供された過去価格データから今後24時間の変動を予測し、裁定可能性を評価してください。"
+      }
+    },
+    {
+      "name": "Sticky Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        60
+      ],
+      "parameters": {
+        "content": "=== アラート・発注ツール ===",
+        "width": 360,
+        "height": 40
+      }
+    },
+    {
+      "name": "Slackアラートを送信",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        160
+      ],
+      "parameters": {
+        "operation": "postMessage",
+        "channel": "#price-alerts",
+        "text": "【裁定警報】{{ $json.message }}\nAmazon: {{ $json.amazonPrice }}円\n楽天: {{ $json.rakutenPrice }}円"
+      }
+    },
+    {
+      "name": "LINEアラートを送信",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1700,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://notify-api.line.me/api/notify",
+        "headers": {
+          "Authorization": "Bearer {{ $env.LINE_NOTIFY_TOKEN }}"
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "message",
+              "value": "裁定機会検出: {{ $json.diff }}円の差"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "条件付き発注指示",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        400
+      ],
+      "parameters": {
+        "jsCode": "if ($input.first().json.arbitrage === true) {\n  return [{ json: { instruction: 'Amazonで即時購入 → 楽天で売却発注を実行。数量: 10', execute: true }}];\n}\nreturn [{ json: { instruction: '条件未達。監視継続。', execute: false }}];"
+      }
+    },
+    {
+      "name": "Sticky Note 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        520
+      ],
+      "parameters": {
+        "content": "エラー処理・リトライはn8n 1.0+のRetry機能を使用。\nCredentialは後で設定してください。",
+        "width": 360,
+        "height": 80
+      }
+    },
+    {
+      "name": "アラート履歴を取得",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2140,
+        160
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "監視ルールを更新",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2140,
+        280
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "テストアラート送信",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        2140,
+        400
+      ],
+      "parameters": {
+        "operation": "postMessage",
+        "text": "これは価格監視ボットのテスト通知です。"
+      }
+    }
+  ],
+  "connections": {
+    "定期巡回トリガー": {
+      "main": [
+        [
+          {
+            "node": "Amazon価格を取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Amazon価格を取得": {
+      "main": [
+        [
+          {
+            "node": "楽天価格を取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "楽天価格を取得": {
+      "main": [
+        [
+          {
+            "node": "FXレートを取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FXレートを取得": {
+      "main": [
+        [
+          {
+            "node": "裁定機会を検出",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "裁定機会を検出": {
+      "main": [
+        [
+          {
+            "node": "Slackアラートを送信",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "LINEアラートを送信",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "条件付き発注指示",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "価格監視・裁定ボット MCP Server": {
+      "main": [
+        [
+          {
+            "node": "裁定機会を検出",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "4f8a9b2c-7d1e-4a3b-9f2e-1c6d8e9f0a2b",
+  "id": "e1-price-monitor-bot",
+  "meta": {
+    "instanceId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  }
+}

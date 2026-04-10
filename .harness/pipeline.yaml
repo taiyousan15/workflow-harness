@@ -1,0 +1,140 @@
+pipeline:
+  name: workflow-harness-daily
+  identifier: workflow_harness_daily
+  description: 1日10本のオリジナルワークフロー + ショート動画を自動生成・投稿する
+  projectIdentifier: workflow_harness
+  orgIdentifier: default
+  tags:
+    ai: ""
+    automation: ""
+
+  stages:
+    - stage:
+        name: Ingest X (Japanese)
+        identifier: ingest
+        type: Custom
+        spec:
+          execution:
+            steps:
+              - step:
+                  name: Grok Live Search (lang:ja)
+                  identifier: grok_ingest
+                  type: ShellScript
+                  spec:
+                    shell: Bash
+                    source:
+                      type: Inline
+                      spec:
+                        script: python ingest/grok_live_search.py --hours 3
+                    environmentVariables:
+                      - name: XAI_API_KEY
+                        type: String
+                        value: <+secrets.getValue("xai_api_key")>
+                      - name: SUPABASE_URL
+                        type: String
+                        value: <+secrets.getValue("supabase_url")>
+
+    - stage:
+        name: Research & Score
+        identifier: research
+        type: Custom
+        spec:
+          execution:
+            steps:
+              - step:
+                  name: TrendScore + Brief
+                  identifier: brief
+                  type: ShellScript
+                  spec:
+                    shell: Bash
+                    source:
+                      type: Inline
+                      spec:
+                        script: |
+                          python research/score.py
+                          python research/brief_generator.py --top 10
+
+    - stage:
+        name: Synthesize 10 Workflows
+        identifier: synthesize
+        type: Custom
+        strategy:
+          parallelism: 3
+        spec:
+          execution:
+            steps:
+              - step:
+                  name: Combine n8n + GitHub
+                  identifier: combine
+                  type: ShellScript
+                  spec:
+                    shell: Bash
+                    source:
+                      type: Inline
+                      spec:
+                        script: python synthesize/combine.py --batch 10
+
+    - stage:
+        name: Validate
+        identifier: validate
+        type: Custom
+        spec:
+          execution:
+            steps:
+              - step:
+                  name: n8n dry-run
+                  identifier: dryrun
+                  type: ShellScript
+                  spec:
+                    shell: Bash
+                    source:
+                      type: Inline
+                      spec:
+                        script: bash validate/n8n_dryrun.sh
+
+    - stage:
+        name: Render Videos
+        identifier: render
+        type: Custom
+        spec:
+          execution:
+            steps:
+              - step:
+                  name: TTS + ffmpeg
+                  identifier: render_step
+                  type: ShellScript
+                  spec:
+                    shell: Bash
+                    source:
+                      type: Inline
+                      spec:
+                        script: python render/pipeline.py
+
+    - stage:
+        name: Publish
+        identifier: publish
+        type: Custom
+        spec:
+          execution:
+            steps:
+              - step:
+                  name: Push GitHub + SNS
+                  identifier: publish_step
+                  type: ShellScript
+                  spec:
+                    shell: Bash
+                    source:
+                      type: Inline
+                      spec:
+                        script: |
+                          python publish/github_push.py
+                          python publish/sns_multicast.py
+
+  triggers:
+    - name: every-2-hours
+      identifier: every_2h
+      type: Scheduled
+      spec:
+        type: Cron
+        spec:
+          expression: "0 */2 * * *"

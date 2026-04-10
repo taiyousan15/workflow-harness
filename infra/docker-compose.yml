@@ -1,0 +1,190 @@
+# Genius AI完全自動運用OS — Production Infrastructure
+# n8n Self-Hosted Queue Mode + PostgreSQL + pgvector + Redis
+# 参照: research/00_n8n_master.md §4, §7
+# 起動: docker compose up -d
+# 監視: docker compose logs -f n8n-main
+
+version: "3.9"
+
+x-n8n-common: &n8n-common
+  image: n8nio/n8n:latest
+  restart: unless-stopped
+  environment:
+    # Database
+    - DB_TYPE=postgresdb
+    - DB_POSTGRESDB_HOST=postgres
+    - DB_POSTGRESDB_PORT=5432
+    - DB_POSTGRESDB_DATABASE=genius_n8n
+    - DB_POSTGRESDB_USER=genius
+    - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD:-genius_secure_2026}
+    # Queue Mode (本番必須)
+    - EXECUTIONS_MODE=queue
+    - QUEUE_BULL_REDIS_HOST=redis
+    - QUEUE_BULL_REDIS_PORT=6379
+    # Security
+    - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
+    - N8N_BASIC_AUTH_ACTIVE=true
+    - N8N_BASIC_AUTH_USER=${N8N_USER:-genius_admin}
+    - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:?Set N8N_PASSWORD in .env}
+    # AI / LLM
+    - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    - GOOGLE_AI_API_KEY=${GOOGLE_AI_API_KEY:-}
+    # General
+    - GENERIC_TIMEZONE=Asia/Tokyo
+    - TZ=Asia/Tokyo
+    - N8N_LOG_LEVEL=info
+    - N8N_DIAGNOSTICS_ENABLED=false
+    - N8N_PERSONALIZATION_ENABLED=false
+    - WEBHOOK_URL=https://${DOMAIN:-localhost}/
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks:
+    - genius-net
+
+services:
+  # ====== n8n Main (Webhook Server + UI) ======
+  n8n-main:
+    <<: *n8n-common
+    container_name: genius-n8n-main
+    command: start
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./workflows:/home/node/workflows
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.n8n.rule=Host(`${DOMAIN:-localhost}`)"
+
+  # ====== n8n Workers (Queue Processing) ======
+  n8n-worker-1:
+    <<: *n8n-common
+    container_name: genius-n8n-worker-1
+    command: worker
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+  n8n-worker-2:
+    <<: *n8n-common
+    container_name: genius-n8n-worker-2
+    command: worker
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+  n8n-worker-3:
+    <<: *n8n-common
+    container_name: genius-n8n-worker-3
+    command: worker
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+  n8n-worker-4:
+    <<: *n8n-common
+    container_name: genius-n8n-worker-4
+    command: worker
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+  # ====== PostgreSQL + pgvector ======
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: genius-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=genius_n8n
+      - POSTGRES_USER=genius
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-genius_secure_2026}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U genius -d genius_n8n"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - genius-net
+
+  # ====== Redis (Queue + Cache) ======
+  redis:
+    image: redis:7-alpine
+    container_name: genius-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - genius-net
+
+  # ====== Qdrant (Vector Search for Insights) ======
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: genius-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    networks:
+      - genius-net
+
+  # ====== Playwright Worker (Browser Automation) ======
+  # note / メルカリ / ヤフオク / ココナラ 用
+  # 参照: research/09_accounts.md
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.52.0-noble
+    container_name: genius-playwright
+    restart: unless-stopped
+    command: >
+      bash -c "
+        npm init -y &&
+        npm install playwright @anthropic-ai/sdk &&
+        node -e 'console.log(\"Playwright worker ready\")' &&
+        tail -f /dev/null
+      "
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ./playwright-scripts:/app/scripts
+    networks:
+      - genius-net
+
+  # ====== Langfuse (LLM Observability) ======
+  langfuse:
+    image: langfuse/langfuse:latest
+    container_name: genius-langfuse
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://genius:${POSTGRES_PASSWORD:-genius_secure_2026}@postgres:5432/genius_langfuse
+      - NEXTAUTH_SECRET=${LANGFUSE_SECRET:-genius_langfuse_secret_2026}
+      - NEXTAUTH_URL=http://localhost:3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - genius-net
+
+volumes:
+  n8n-data:
+  postgres-data:
+  redis-data:
+  qdrant-data:
+
+networks:
+  genius-net:
+    driver: bridge

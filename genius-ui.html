@@ -1,0 +1,1217 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=1440"/>
+<title>Genius — AI完全自動運用OS</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+JP:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg-deep:#0a0000; --bg-base:#120202; --bg-card:rgba(255,40,60,.05);
+  --red:#ff1f3d; --red2:#ff4d5e; --red3:#b3001b; --red4:#7a0010;
+  --yel:#ffd21a; --yel2:#ffe266; --yel3:#ffae00;
+  --white:#ffffff; --mute:#ffd9dd; --mute2:#ff8691; --mute3:#ff5566;
+  --line:rgba(255,80,100,.18); --line2:rgba(255,80,100,.3);
+  --glow:rgba(255,31,61,.55); --yglow:rgba(255,210,26,.5);
+  --grad:linear-gradient(135deg,#ff1f3d 0%,#b3001b 50%,#ffd21a 120%);
+  --grad2:linear-gradient(135deg,#ff4d5e,#ffd21a);
+  --ok:#ffd21a; --danger:#ff1f3d;
+}
+*{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+html,body{margin:0;background:radial-gradient(1400px 900px at 15% -10%,#3a0008 0%,#0a0000 60%),#0a0000;color:#fff;font:13px/1.5 'Inter','Noto Sans JP',system-ui,sans-serif;letter-spacing:.2px}
+.mono{font-family:'JetBrains Mono',monospace}
+button{font-family:inherit;cursor:pointer}
+a{color:inherit;text-decoration:none}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:#120202}
+::-webkit-scrollbar-thumb{background:#3a0008;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#7a0010}
+
+.app{display:grid;grid-template-columns:244px 1fr;min-height:100vh}
+
+/* SIDEBAR */
+.side{background:linear-gradient(180deg,#180303,#0a0000);border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;border-bottom:1px solid var(--line)}
+.logo .mk{width:36px;height:36px;border-radius:10px;background:var(--grad);box-shadow:0 0 24px var(--glow);display:grid;place-items:center;font-weight:900;color:#fff;font-size:16px}
+.logo b{font-size:16px;letter-spacing:2px;display:block}
+.logo small{color:var(--yel);font-size:9px;letter-spacing:2.5px;display:block;margin-top:2px}
+.nav{margin-top:14px;display:flex;flex-direction:column;gap:2px}
+.nav .sec{color:var(--mute2);font-size:9px;letter-spacing:2px;margin:14px 8px 6px;text-transform:uppercase;font-weight:700}
+.nav a{padding:9px 10px;border-radius:8px;display:flex;align-items:center;gap:10px;color:var(--mute);font-weight:500;font-size:12px;cursor:pointer;border-left:2px solid transparent}
+.nav a:hover{background:#2a0808;color:#fff}
+.nav a.on{background:linear-gradient(90deg,rgba(255,31,61,.28),rgba(255,31,61,0));color:#fff;border-left:2px solid var(--red2);box-shadow:inset 0 0 22px rgba(255,31,61,.15)}
+.nav a .ic{width:16px;text-align:center;color:var(--red2)}
+.nav a.on .ic{color:var(--yel)}
+.nav a .bdg{margin-left:auto;font-size:9px;color:var(--yel);background:rgba(255,210,26,.12);padding:1px 6px;border-radius:999px;border:1px solid rgba(255,210,26,.3)}
+.side .ai{margin-top:18px;padding:12px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(160deg,#26060a,#120202)}
+.ai .t{font-size:9px;color:var(--yel);letter-spacing:2px;font-weight:700}
+.ai .p{font-size:11px;color:#fff;margin-top:6px;line-height:1.55}
+.ai .bar{height:4px;background:#2a0808;border-radius:3px;margin-top:10px;overflow:hidden}
+.ai .bar i{display:block;height:100%;width:78%;background:var(--grad);box-shadow:0 0 12px var(--glow)}
+.ai .st{display:flex;justify-content:space-between;font-size:9px;color:var(--mute2);margin-top:6px}
+
+/* MAIN */
+.main{padding:0 22px 60px;min-width:0}
+.top{position:sticky;top:0;z-index:10;backdrop-filter:blur(12px);background:rgba(10,0,0,.78);display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.crumb{color:var(--mute2);font-size:11px}
+.crumb b{color:#fff}
+.search{flex:1;display:flex;align-items:center;gap:8px;background:#180404;border:1px solid var(--line);border-radius:10px;padding:8px 12px;max-width:520px}
+.search input{background:transparent;border:0;outline:0;color:#fff;flex:1;font-size:12px;font-family:inherit}
+.search .kbd{font-size:9px;color:var(--yel);border:1px solid var(--line);padding:2px 6px;border-radius:4px}
+.pill{border:1px solid var(--line);background:#180404;border-radius:999px;padding:6px 12px;font-size:10.5px;display:flex;align-items:center;gap:7px}
+.pill .d{width:7px;height:7px;border-radius:50%;background:var(--yel);box-shadow:0 0 10px var(--yel);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.btn{background:var(--grad);border:0;color:#fff;font-weight:700;padding:9px 16px;border-radius:10px;box-shadow:0 4px 24px var(--glow);font-size:11.5px;letter-spacing:.3px}
+.btn.sm{padding:6px 12px;font-size:10.5px}
+.btn.gh{background:transparent;border:1px solid var(--line2);box-shadow:none;color:#fff}
+.btn.yel{background:linear-gradient(135deg,#ffd21a,#ffae00);color:#1a0000;box-shadow:0 4px 18px var(--yglow)}
+.av{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#ff1f3d,#ffd21a);border:1px solid #fff3;flex-shrink:0}
+.clock{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--yel);padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#180404}
+
+/* PAGE */
+.page{display:none;animation:fadeIn .35s ease}
+.page.on{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.head{display:flex;align-items:flex-end;justify-content:space-between;margin:22px 0 16px;flex-wrap:wrap;gap:12px}
+.head h1{margin:0;font-size:24px;letter-spacing:.3px;font-weight:800}
+.head h1 span{background:linear-gradient(90deg,#ff4d5e,#ffd21a);-webkit-background-clip:text;color:transparent}
+.head p{margin:6px 0 0;color:var(--mute2);font-size:12px}
+.head .live{display:flex;gap:8px;align-items:center;color:var(--yel);font-size:11px;font-weight:600}
+.head .live .d{width:8px;height:8px;border-radius:50%;background:var(--yel);box-shadow:0 0 12px var(--yel);animation:pulse 1.4s infinite}
+
+/* CARD */
+.card{background:linear-gradient(160deg,#1a0505 0%,#100202 100%);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0;background:radial-gradient(500px 150px at 0% 0%,rgba(255,31,61,.16),transparent 60%);pointer-events:none}
+.card > *{position:relative}
+.h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+.h h3{margin:0;font-size:13px;letter-spacing:.3px;font-weight:700}
+.h .more{color:var(--yel);font-size:10px;cursor:pointer}
+
+.tabs{display:flex;gap:3px;background:#120202;border:1px solid var(--line);border-radius:8px;padding:3px}
+.tabs b{font-size:10px;padding:5px 11px;border-radius:6px;color:var(--mute2);cursor:pointer;font-weight:600}
+.tabs b.on{background:var(--grad);color:#fff;box-shadow:0 0 14px var(--glow)}
+
+.bdg{display:inline-block;font-size:9.5px;padding:3px 8px;border-radius:999px;font-weight:700;letter-spacing:.3px}
+.bdg.g{background:rgba(255,210,26,.12);color:var(--yel);border:1px solid rgba(255,210,26,.4)}
+.bdg.r{background:rgba(255,31,61,.14);color:var(--red2);border:1px solid rgba(255,31,61,.4)}
+.bdg.w{background:#fff1;color:#fff;border:1px solid #fff3}
+.bdg.b{background:rgba(255,138,0,.12);color:#ffae00;border:1px solid rgba(255,138,0,.4)}
+
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.kpi .lb{font-size:9.5px;color:var(--mute2);letter-spacing:1.5px;text-transform:uppercase;font-weight:600}
+.kpi .v{font-size:24px;font-weight:800;margin-top:6px;display:flex;align-items:baseline;gap:6px}
+.kpi .v em{font-style:normal;color:var(--yel);font-size:11px;font-weight:700}
+.kpi .sub{font-size:10px;color:var(--mute3);margin-top:2px}
+.kpi .spark{height:40px;margin-top:10px}
+.kpi .tag{position:absolute;top:14px;right:14px;font-size:9px;color:var(--yel);border:1px solid #4a1a05;padding:2px 7px;border-radius:999px;background:#2a0a00;z-index:2}
+
+/* GRIDS */
+.g2{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:14px}
+.g3{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:14px;margin-top:14px}
+.g2e{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.g3e{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px}
+
+/* TICKER */
+.ticker{margin-top:14px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(90deg,#180404,#0a0000);padding:9px 14px;display:flex;align-items:center;gap:12px;overflow:hidden}
+.ticker .lb{flex-shrink:0;background:var(--grad);color:#fff;padding:3px 10px;border-radius:999px;font-size:9px;font-weight:800;letter-spacing:1px}
+.ticker .wrap{overflow:hidden;flex:1}
+.ticker .run{display:flex;gap:40px;white-space:nowrap;animation:run 60s linear infinite;font-size:11px;color:var(--mute)}
+.ticker .run b{color:var(--yel)}
+@keyframes run{to{transform:translateX(-50%)}}
+
+/* TABLE */
+table{width:100%;border-collapse:collapse;font-size:11.5px}
+th{font-weight:700;color:var(--mute2);font-size:9.5px;letter-spacing:1.5px;text-transform:uppercase;padding:9px 10px;text-align:left;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;border-bottom:1px solid rgba(255,80,100,.08);color:#ffecef}
+tr:hover td{background:#1a0505}
+.pf{display:flex;align-items:center;gap:9px}
+.pf .ic{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;background:linear-gradient(135deg,#2a0808,#140303);border:1px solid var(--line);font-size:11px;font-weight:800;color:var(--yel)}
+.bar{height:6px;background:#240606;border-radius:4px;overflow:hidden;width:80px}
+.bar i{display:block;height:100%;background:var(--grad);box-shadow:0 0 8px var(--glow)}
+.up{color:var(--yel);font-weight:600}
+.dn{color:#ff6b7a;font-weight:600}
+
+/* AGENT */
+.agent{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;border:1px solid var(--line);background:#140303;margin-bottom:8px}
+.agent:last-child{margin-bottom:0}
+.agent .av2{width:40px;height:40px;border-radius:10px;background:var(--grad);display:grid;place-items:center;color:#fff;font-weight:900;box-shadow:0 0 18px var(--glow);font-size:14px}
+.agent .n{flex:1;min-width:0}
+.agent .n b{display:block;color:#fff;font-size:12px}
+.agent .n span{color:var(--mute3);font-size:10px}
+.agent .tasks{text-align:right;font-size:10px;color:var(--mute2)}
+.agent .tasks b{color:#fff;font-size:13px;display:block}
+.agent .stat{font-size:10px;color:var(--yel);display:flex;align-items:center;gap:5px;font-weight:600}
+.agent .stat .d{width:6px;height:6px;border-radius:50%;background:var(--yel);box-shadow:0 0 8px var(--yel);animation:pulse 1.6s infinite}
+.agent.mo .stat{color:#ffae00}
+.agent.mo .stat .d{background:#ffae00;box-shadow:0 0 8px #ffae00}
+.agent.al .stat{color:var(--red2)}
+.agent.al .stat .d{background:var(--red2);box-shadow:0 0 8px var(--red2)}
+
+/* ACTIVITY */
+.act{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed rgba(255,80,100,.15);font-size:11px}
+.act:last-child{border:0}
+.act .ic{width:28px;height:28px;border-radius:8px;background:#260808;border:1px solid var(--line);display:grid;place-items:center;color:var(--yel);font-size:12px;flex-shrink:0}
+.act .tm{color:var(--mute2);font-size:9px;margin-top:2px;font-family:'JetBrains Mono',monospace}
+.act b{color:var(--yel)}
+
+/* SUGGEST */
+.sug{display:flex;gap:10px;padding:12px;border-radius:10px;border:1px dashed rgba(255,210,26,.35);background:linear-gradient(135deg,rgba(255,210,26,.06),rgba(255,31,61,.05));margin-bottom:10px}
+.sug:last-child{margin-bottom:0}
+.sug .ic{font-size:16px;color:var(--yel);flex-shrink:0}
+.sug .tx{flex:1}
+.sug b{color:#fff;font-size:11.5px}
+.sug p{color:var(--mute);font-size:10.5px;margin:3px 0 8px;line-height:1.5}
+.sug .bt{background:var(--grad);color:#fff;border:0;padding:6px 14px;border-radius:6px;font-size:9.5px;font-weight:700;letter-spacing:.5px}
+
+/* HEAT */
+.heat{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;margin-top:8px}
+.heat i{aspect-ratio:1;border-radius:2px;background:#260606}
+.heat i[data-l="1"]{background:#4a0a12}
+.heat i[data-l="2"]{background:#7a0f1f}
+.heat i[data-l="3"]{background:#b3001b}
+.heat i[data-l="4"]{background:#ff1f3d;box-shadow:0 0 6px var(--glow)}
+.heat i[data-l="5"]{background:#ffd21a;box-shadow:0 0 6px var(--yel)}
+
+/* PLATFORM STATUS */
+.psts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pst{padding:12px;border:1px solid var(--line);border-radius:10px;background:#140303}
+.pst .t{display:flex;justify-content:space-between;align-items:center;font-size:11px}
+.pst .t b{color:#fff}
+.pst .t .d{width:8px;height:8px;border-radius:50%;background:var(--yel);box-shadow:0 0 8px var(--yel)}
+.pst.w .t .d{background:#ffae00;box-shadow:0 0 8px #ffae00}
+.pst.e .t .d{background:var(--red2);box-shadow:0 0 8px var(--red2)}
+.pst small{display:block;color:var(--mute2);font-size:9.5px;margin-top:4px}
+
+/* POST CARDS */
+.posts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.post{background:#140303;border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative}
+.post .th{height:110px;background:linear-gradient(135deg,#ff1f3d,#b3001b 60%,#ffd21a);position:relative}
+.post .th::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.28),transparent 45%)}
+.post .pf2{position:absolute;top:8px;left:8px;background:#000a;padding:3px 9px;border-radius:999px;font-size:9px;color:var(--yel);border:1px solid var(--line);z-index:1}
+.post .score{position:absolute;top:8px;right:8px;background:var(--grad);color:#fff;padding:3px 9px;border-radius:999px;font-size:9px;font-weight:800;box-shadow:0 0 14px var(--glow);z-index:1}
+.post .b{padding:11px 12px}
+.post .b b{font-size:11.5px;color:#fff;display:block;line-height:1.4}
+.post .stats{display:flex;gap:10px;margin-top:8px;font-size:9.5px;color:var(--mute2)}
+.post .stats em{color:var(--yel);font-style:normal;font-weight:700;margin-right:3px}
+.post .ctrl{display:flex;gap:6px;padding:0 12px 12px}
+.post .ctrl button{flex:1;font-size:9.5px;padding:6px;border-radius:6px;border:1px solid var(--line);background:#1a0505;color:#fff;font-weight:600}
+.post .ctrl button.p{background:var(--grad);border:0;box-shadow:0 0 12px var(--glow)}
+
+/* FORM */
+.fld{margin-bottom:14px}
+.fld label{display:block;font-size:10px;color:var(--mute2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;font-weight:700}
+.fld input,.fld select,.fld textarea{width:100%;background:#120202;border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:#fff;font-family:inherit;font-size:12px;outline:none}
+.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--red2);box-shadow:0 0 0 3px rgba(255,31,61,.15)}
+.fld textarea{min-height:70px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips .c{padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-size:10.5px;color:var(--mute);cursor:pointer;background:#140303;font-weight:600}
+.chips .c.on{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 0 12px var(--glow)}
+.chips .c.y{border-color:rgba(255,210,26,.3)}
+.chips .c.y.on{background:linear-gradient(135deg,#ffd21a,#ffae00);color:#1a0000}
+
+/* FLOW */
+.flow{height:440px;position:relative;background:radial-gradient(600px 300px at 50% 50%,rgba(255,31,61,.08),transparent 70%),linear-gradient(#130202,#0a0000);border-radius:12px;border:1px solid var(--line);overflow:hidden}
+.flow .gb{position:absolute;inset:0;background-image:linear-gradient(rgba(255,80,100,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,80,100,.06) 1px,transparent 1px);background-size:28px 28px}
+.node{position:absolute;background:linear-gradient(160deg,#220606,#140303);border:1px solid var(--red3);border-radius:10px;padding:10px 12px;min-width:150px;box-shadow:0 8px 30px rgba(255,31,61,.22),inset 0 0 0 1px rgba(255,31,61,.15);z-index:2}
+.node .t{font-size:9px;color:var(--yel);letter-spacing:1.5px;text-transform:uppercase;display:flex;align-items:center;gap:6px;font-weight:700}
+.node .t .d{width:6px;height:6px;border-radius:50%;background:var(--yel);box-shadow:0 0 8px var(--yel)}
+.node b{display:block;margin-top:4px;font-size:12px;color:#fff}
+.node span{display:block;font-size:10px;color:var(--mute2);margin-top:2px}
+.node.tr{border-color:var(--yel);box-shadow:0 8px 30px rgba(255,210,26,.22)}
+
+/* LIST ROW */
+.list .row{display:grid;grid-template-columns:48px 1fr auto auto auto auto;gap:12px;align-items:center;padding:12px 8px;border-bottom:1px solid rgba(255,80,100,.08)}
+.list .row:last-child{border-bottom:0}
+.list .row:hover{background:#180404}
+.list .ph{width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,#2a0808,#140303);border:1px solid var(--line);display:grid;place-items:center;color:var(--yel);font-weight:800;font-size:14px}
+.list b{font-size:11.5px;color:#fff;display:block}
+.list small{display:block;color:var(--mute3);font-size:9.5px;margin-top:2px}
+.price{color:var(--yel);font-weight:800;font-size:13px;white-space:nowrap}
+.price s{color:#ff6b7a;font-size:9.5px;font-weight:500;margin-right:4px}
+
+/* WORKFLOW CARDS */
+.wfc{padding:14px;border:1px solid var(--line);border-radius:10px;background:#140303;margin-bottom:10px;display:flex;gap:14px;align-items:center}
+.wfc:last-child{margin-bottom:0}
+.wfc .i{width:44px;height:44px;border-radius:10px;background:var(--grad);display:grid;place-items:center;font-size:18px;box-shadow:0 0 16px var(--glow)}
+.wfc .m{flex:1}
+.wfc .m b{color:#fff;font-size:12.5px}
+.wfc .m p{color:var(--mute2);font-size:10.5px;margin:4px 0 0}
+.wfc .s{text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+
+/* ALERT */
+.alert{display:flex;gap:12px;padding:13px;border-radius:10px;margin-bottom:10px;align-items:flex-start}
+.alert.crit{background:linear-gradient(135deg,rgba(255,31,61,.14),rgba(255,31,61,.04));border:1px solid rgba(255,31,61,.4)}
+.alert.warn{background:linear-gradient(135deg,rgba(255,174,0,.12),rgba(255,174,0,.03));border:1px solid rgba(255,174,0,.35)}
+.alert.ok{background:linear-gradient(135deg,rgba(255,210,26,.12),rgba(255,210,26,.03));border:1px solid rgba(255,210,26,.35)}
+.alert .ic{font-size:18px;flex-shrink:0}
+.alert b{color:#fff;font-size:12px;display:block}
+.alert p{color:var(--mute);font-size:10.5px;margin:3px 0 0;line-height:1.5}
+.alert .tm{color:var(--mute3);font-size:9px;margin-top:4px;font-family:'JetBrains Mono',monospace}
+
+/* FUNNEL */
+.funnel{display:flex;flex-direction:column;gap:4px;align-items:center;margin-top:10px}
+.funnel .st{width:100%;padding:12px 14px;border-radius:6px;background:linear-gradient(90deg,var(--red3),var(--red));display:flex;justify-content:space-between;font-size:11px;font-weight:700;box-shadow:0 4px 14px rgba(255,31,61,.25)}
+.funnel .st:nth-child(2){width:85%;background:linear-gradient(90deg,var(--red),#ff4d5e)}
+.funnel .st:nth-child(3){width:55%;background:linear-gradient(90deg,#ff4d5e,#ffae00)}
+.funnel .st:nth-child(4){width:28%;background:linear-gradient(90deg,#ffae00,var(--yel))}
+.funnel .st:nth-child(4) span{color:#1a0000}
+
+/* FILTER BAR */
+.fbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.fbar select{background:#120202;border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:#fff;font-family:inherit;font-size:11px}
+.fbar .s{color:var(--mute2);font-size:10px}
+
+/* FOOTER */
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:22px;padding:14px 18px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,#180404,#0a0000);font-size:10.5px;color:var(--mute2)}
+.foot .g{display:flex;gap:20px;flex-wrap:wrap}
+.foot .g b{color:var(--yel)}
+.foot .s{display:flex;align-items:center;gap:6px}
+.foot .s .d{width:7px;height:7px;border-radius:50%;background:var(--yel);box-shadow:0 0 10px var(--yel);animation:pulse 1.4s infinite}
+
+canvas{max-width:100%}
+
+/* TOAST */
+#toasts{position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+.toast{background:linear-gradient(135deg,#1a0505,#0a0000);border:1px solid var(--red2);border-left:4px solid var(--yel);border-radius:10px;padding:12px 16px;min-width:280px;max-width:360px;box-shadow:0 10px 40px rgba(255,31,61,.35);animation:slideIn .3s ease;pointer-events:auto}
+.toast b{color:var(--yel);font-size:11px;display:block;letter-spacing:1px}
+.toast p{color:#fff;font-size:12px;margin:4px 0 0;line-height:1.5}
+@keyframes slideIn{from{transform:translateX(120%);opacity:0}to{transform:none;opacity:1}}
+@keyframes slideOut{to{transform:translateX(120%);opacity:0}}
+
+/* MODAL */
+#modal{position:fixed;inset:0;background:rgba(5,0,0,.85);backdrop-filter:blur(8px);z-index:9998;display:none;align-items:center;justify-content:center;padding:20px}
+#modal.on{display:flex}
+#modal .box{background:linear-gradient(160deg,#1a0505,#0a0000);border:1px solid var(--red2);border-radius:16px;padding:28px 30px;max-width:760px;width:100%;max-height:88vh;overflow-y:auto;box-shadow:0 20px 80px rgba(255,31,61,.4);position:relative}
+#modal h2{margin:0 0 6px;font-size:22px;background:linear-gradient(90deg,#ff4d5e,#ffd21a);-webkit-background-clip:text;color:transparent;font-weight:900}
+#modal .sub{color:var(--mute2);font-size:12px;margin-bottom:20px}
+#modal .close{position:absolute;top:16px;right:16px;width:32px;height:32px;border-radius:8px;background:#2a0808;border:1px solid var(--line);color:#fff;font-size:16px}
+#modal .step{display:flex;gap:14px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#140303;margin-bottom:10px}
+#modal .step .num{width:32px;height:32px;border-radius:8px;background:var(--grad);display:grid;place-items:center;font-weight:900;flex-shrink:0;box-shadow:0 0 14px var(--glow)}
+#modal .step b{color:#fff;font-size:13px;display:block}
+#modal .step p{color:var(--mute);font-size:11.5px;margin:4px 0 0;line-height:1.6}
+#modal .step kbd{background:#2a0808;border:1px solid var(--yel);color:var(--yel);padding:1px 6px;border-radius:4px;font-size:10px;font-family:monospace}
+
+/* HELP FAB */
+#help-fab{position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;background:var(--grad);border:0;color:#fff;font-size:22px;font-weight:900;box-shadow:0 8px 30px var(--glow);z-index:100;cursor:pointer;animation:pulse2 2.4s infinite}
+@keyframes pulse2{0%,100%{box-shadow:0 8px 30px var(--glow)}50%{box-shadow:0 8px 50px rgba(255,210,26,.6)}}
+#help-fab:hover{transform:scale(1.08)}
+
+/* disabled/applied state */
+.sug.applied{opacity:.55;border-color:rgba(255,210,26,.6) !important;background:linear-gradient(135deg,rgba(255,210,26,.15),rgba(255,210,26,.02)) !important}
+.sug.applied .bt{background:#2a0808 !important;box-shadow:none !important;pointer-events:none}
+.sug.applied .bt::after{content:" ✓ 適用済"}
+
+/* PROMPT VIEWER */
+#prompt-modal{position:fixed;inset:0;background:rgba(5,0,0,.9);backdrop-filter:blur(10px);z-index:9997;display:none;align-items:center;justify-content:center;padding:20px}
+#prompt-modal.on{display:flex}
+#prompt-modal .box{background:linear-gradient(160deg,#1a0505,#0a0000);border:1px solid var(--red2);border-radius:16px;padding:24px 28px;max-width:900px;width:100%;max-height:85vh;overflow-y:auto;box-shadow:0 20px 80px rgba(255,31,61,.4)}
+#prompt-modal h2{margin:0 0 4px;font-size:18px;color:var(--yel)}
+#prompt-modal .sub{color:var(--mute2);font-size:11px;margin-bottom:14px}
+#prompt-modal .close{position:absolute;top:16px;right:16px;width:32px;height:32px;border-radius:8px;background:#2a0808;border:1px solid var(--line);color:#fff;font-size:16px;cursor:pointer}
+#prompt-modal pre{background:#080000;border:1px solid var(--line);border-radius:10px;padding:16px;font-size:11px;color:var(--mute);font-family:'JetBrains Mono',monospace;overflow-x:auto;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:55vh;overflow-y:auto}
+#prompt-modal pre b{color:var(--yel)}
+#prompt-modal .meta{display:flex;gap:12px;margin-top:14px;font-size:10px;flex-wrap:wrap}
+#prompt-modal .meta span{padding:5px 10px;border:1px solid var(--line);border-radius:6px;color:var(--mute2);background:#140303}
+#prompt-modal .meta span b{color:var(--yel)}
+#prompt-modal .copy-btn{background:var(--grad);border:0;color:#fff;font-weight:700;padding:8px 16px;border-radius:8px;font-size:11px;cursor:pointer;margin-top:14px;box-shadow:0 4px 18px var(--glow)}
+#prompt-modal .n8n-link{display:inline-block;margin-top:10px;padding:6px 14px;border:1px solid var(--yel);border-radius:8px;color:var(--yel);font-size:10px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="toasts"></div>
+<div id="prompt-modal"><div class="box" style="position:relative">
+  <button class="close" onclick="document.getElementById('prompt-modal').classList.remove('on')">✕</button>
+  <h2 id="pm-title"></h2>
+  <div class="sub" id="pm-sub"></div>
+  <pre id="pm-code"></pre>
+  <div class="meta" id="pm-meta"></div>
+  <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('pm-code').textContent);this.textContent='✓ Copied!';setTimeout(()=>this.textContent='System Prompt をコピー',1200)">System Prompt をコピー</button>
+  <a class="n8n-link" id="pm-n8n" href="#" target="_blank">n8n テンプレートを見る →</a>
+</div></div>
+<button id="help-fab" title="使い方ガイド">?</button>
+<div id="modal"><div class="box">
+  <button class="close" onclick="document.getElementById('modal').classList.remove('on')">✕</button>
+  <h2>◆ Genius 使い方ガイド</h2>
+  <div class="sub">初めての方へ — 3分で全機能を把握できます</div>
+  <div class="step"><div class="num">1</div><div><b>左サイドバーでページ切替</b><p>「ダッシュボード / AIエージェント / SNS統合投稿 / コンテンツ生成 / 商品・出品管理 / 自動化フロー / 収益分析 / インサイト / アカウント連携 / 通知」の10画面をクリックで移動できます。</p></div></div>
+  <div class="step"><div class="num">2</div><div><b>ダッシュボードで全体把握</b><p>本日の売上・AIタスク処理数・9媒体のパフォーマンス・収益グラフ・ヒートマップを一覧。上部の期間タブ（24H/7日/30日/四半期/年次）で切替。</p></div></div>
+  <div class="step"><div class="num">3</div><div><b>AI改善提案を「自動適用」ボタンで反映</b><p>黄色の提案カードにある <kbd>自動適用</kbd> を押すと即実行。適用済に変わり、右上に通知が出ます。</p></div></div>
+  <div class="step"><div class="num">4</div><div><b>コンテンツ生成スタジオで記事/投稿/台本を自動作成</b><p>テーマを入れて<kbd>ペルソナ</kbd><kbd>トーン</kbd>を選び「3案を同時生成」ボタン。右側に案1/案2/案3のプレビューが出ます。</p></div></div>
+  <div class="step"><div class="num">5</div><div><b>SNS統合投稿で承認フロー</b><p>投稿カードの <kbd>編集</kbd> <kbd>A/B</kbd> <kbd>承認</kbd> ボタンで操作。承認すると予約キューに入ります。</p></div></div>
+  <div class="step"><div class="num">6</div><div><b>自動化フローで n8n風ワークフロー</b><p>note記事→9媒体展開→物販→改善ループ。<kbd>▶ 今すぐ実行</kbd>で手動トリガー。</p></div></div>
+  <div class="step"><div class="num">7</div><div><b>ショートカット</b><p><kbd>⌘K</kbd> 検索 / <kbd>?</kbd> このガイド再表示 / <kbd>ESC</kbd> モーダルを閉じる / 右下の <kbd>?</kbd> ボタンでいつでもヘルプ</p></div></div>
+  <div style="text-align:center;margin-top:18px"><button class="btn" onclick="document.getElementById('modal').classList.remove('on');toast('ようこそ','Genius を開始しました。自動運用 ON です')">◆ はじめる</button></div>
+</div></div>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="side">
+    <div class="logo">
+      <div class="mk">G</div>
+      <div><b>GENIUS</b><small>AI 完全自動運用OS</small></div>
+    </div>
+    <nav class="nav" id="nav">
+      <div class="sec">メイン</div>
+      <a data-p="dash" class="on"><span class="ic">◆</span>ダッシュボード</a>
+      <a data-p="agents"><span class="ic">◉</span>AIエージェント<span class="bdg">12稼働</span></a>
+      <div class="sec">オペレーション</div>
+      <a data-p="publish"><span class="ic">▶</span>SNS統合投稿<span class="bdg">8予約</span></a>
+      <a data-p="studio"><span class="ic">✎</span>コンテンツ生成</a>
+      <a data-p="listings"><span class="ic">■</span>商品・出品管理<span class="bdg">3注意</span></a>
+      <a data-p="flow"><span class="ic">⇆</span>自動化フロー</a>
+      <div class="sec">アナリティクス</div>
+      <a data-p="revenue"><span class="ic">¥</span>収益分析</a>
+      <a data-p="insights"><span class="ic">★</span>インサイト</a>
+      <div class="sec">システム</div>
+      <a data-p="accounts"><span class="ic">⚙</span>アカウント連携</a>
+      <a data-p="alerts"><span class="ic">！</span>通知・異常検知<span class="bdg">5</span></a>
+    </nav>
+    <div class="ai">
+      <div class="t">◆ GENIUS CORE v4.6</div>
+      <div class="p">14エージェント稼働中 · 128ワークフロー実行 · 自動で収益を生成しています</div>
+      <div class="bar"><i></i></div>
+      <div class="st"><span>AI負荷 78%</span><span>1,204 ops/min</span></div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="top">
+      <div class="crumb">GENIUS · <b id="crumb">ダッシュボード</b></div>
+      <div class="search">
+        <span style="color:var(--yel)">⌕</span>
+        <input placeholder="Genius に質問: 『来週のInstagram売上を15%伸ばすには？』"/>
+        <span class="kbd">⌘K</span>
+      </div>
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="pill"><span class="d"></span>自動運用: ON</div>
+      <button class="btn">＋ 新規キャンペーン</button>
+      <div class="av"></div>
+    </div>
+
+    <!-- ======= DASHBOARD ======= -->
+    <section class="page on" id="p-dash">
+      <div class="head">
+        <div>
+          <h1>こんばんは、<span>Toshihiko</span>さん。AIが今日も事業を回しています。</h1>
+          <p>本日 AI が自動処理 <b style="color:var(--yel)">2,847件</b> · 投稿 <b style="color:var(--yel)">94件</b> · 出品 <b style="color:var(--yel)">37件</b> · 収益 <b style="color:var(--yel)">¥1,284,530</b></p>
+        </div>
+        <div class="live"><span class="d"></span>ライブ · 4エージェント稼働中 · 最終処理 3秒前</div>
+      </div>
+
+      <div class="kpis">
+        <div class="card kpi"><div class="tag">本日</div><div class="lb">総売上</div><div class="v">¥2.84M <em>▲ 23.4%</em></div><div class="sub">昨日 ¥2,301,220 比</div><canvas class="spark" id="sp1"></canvas></div>
+        <div class="card kpi"><div class="tag">月初</div><div class="lb">総利益</div><div class="v">¥1.92M <em>▲ 11.8%</em></div><div class="sub">利益率 67.5%</div><canvas class="spark" id="sp2"></canvas></div>
+        <div class="card kpi"><div class="tag">現在</div><div class="lb">成長率</div><div class="v">+31.2% <em>▲ 5.4pt</em></div><div class="sub">前月比平均</div><canvas class="spark" id="sp3"></canvas></div>
+        <div class="card kpi"><div class="tag">24H</div><div class="lb">総インプレッション</div><div class="v">4.82M <em>▲ 42%</em></div><div class="sub">リーチ 2.14M</div><canvas class="spark" id="sp4"></canvas></div>
+        <div class="card kpi"><div class="tag">稼働</div><div class="lb">AIエージェント</div><div class="v">12/15 <em>稼働中</em></div><div class="sub">成功率 99.4%</div><canvas class="spark" id="sp5"></canvas></div>
+      </div>
+
+      <!-- Ticker -->
+      <div class="ticker">
+        <div class="lb">LIVE</div>
+        <div class="wrap"><div class="run" id="tickerRun"></div></div>
+      </div>
+
+      <div class="g2">
+        <div class="card">
+          <div class="h"><h3>◆ 収益インテリジェンス — 9プラットフォーム統合</h3>
+            <div class="tabs" data-g="rev"><b>24H</b><b class="on">7日</b><b>30日</b><b>四半期</b><b>年次</b></div>
+          </div>
+          <div style="height:280px"><canvas id="revChart"></canvas></div>
+          <div style="display:flex;gap:24px;font-size:11px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)">
+            <div><div style="color:var(--mute2);font-size:9px">総売上</div><b style="color:#fff;font-size:16px">¥9,284,510</b></div>
+            <div><div style="color:var(--mute2);font-size:9px">粗利</div><b style="color:var(--yel);font-size:16px">¥7,120,380</b></div>
+            <div><div style="color:var(--mute2);font-size:9px">ROAS</div><b style="color:#fff;font-size:16px">8.42倍</b></div>
+            <div><div style="color:var(--mute2);font-size:9px">AI貢献</div><b style="color:var(--yel);font-size:16px">+34.8%</b></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="h"><h3>◆ プラットフォーム別売上比率</h3></div>
+          <div style="height:230px"><canvas id="donutChart"></canvas></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:12px;font-size:10px">
+            <div style="color:var(--mute)"><i style="display:inline-block;width:8px;height:8px;background:#ff1f3d;border-radius:2px;margin-right:5px"></i>メルカリ 29.6%</div>
+            <div style="color:var(--mute)"><i style="display:inline-block;width:8px;height:8px;background:#ffd21a;border-radius:2px;margin-right:5px"></i>ココナラ 22.0%</div>
+            <div style="color:var(--mute)"><i style="display:inline-block;width:8px;height:8px;background:#ff4d5e;border-radius:2px;margin-right:5px"></i>note 18.2%</div>
+            <div style="color:var(--mute)"><i style="display:inline-block;width:8px;height:8px;background:#ffae00;border-radius:2px;margin-right:5px"></i>ヤフオク 16.8%</div>
+            <div style="color:var(--mute)"><i style="display:inline-block;width:8px;height:8px;background:#b3001b;border-radius:2px;margin-right:5px"></i>Instagram 13.4%</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="g3">
+        <div class="card">
+          <div class="h"><h3>◆ SNS別パフォーマンス</h3><div class="tabs"><b class="on">7日</b><b>30日</b></div></div>
+          <table>
+            <thead><tr><th>プラットフォーム</th><th>インプ</th><th>保存</th><th>クリック</th><th>CV率</th><th>トレンド</th></tr></thead>
+            <tbody id="platTbl"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="h"><h3>◆ AI稼働ログ</h3><span class="more">全ログ →</span></div>
+          <div id="agentLog" style="max-height:360px;overflow-y:auto"></div>
+        </div>
+        <div class="card">
+          <div class="h"><h3>◆ 高度な指標</h3></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+            <div style="padding:12px;border:1px solid var(--line);border-radius:10px;background:#140303"><div style="color:var(--mute2);font-size:9px;text-transform:uppercase">ROI</div><b style="font-size:20px;color:var(--yel)">324%</b></div>
+            <div style="padding:12px;border:1px solid var(--line);border-radius:10px;background:#140303"><div style="color:var(--mute2);font-size:9px;text-transform:uppercase">CAC</div><b style="font-size:20px;color:#fff">¥1,240</b></div>
+            <div style="padding:12px;border:1px solid var(--line);border-radius:10px;background:#140303"><div style="color:var(--mute2);font-size:9px;text-transform:uppercase">LTV</div><b style="font-size:20px;color:#fff">¥18,420</b></div>
+            <div style="padding:12px;border:1px solid var(--line);border-radius:10px;background:#140303"><div style="color:var(--mute2);font-size:9px;text-transform:uppercase">継続率</div><b style="font-size:20px;color:var(--yel)">87.4%</b></div>
+          </div>
+          <h3 style="font-size:11px;margin:12px 0 8px;color:var(--mute2);letter-spacing:1.5px;text-transform:uppercase">コンバージョンファネル</h3>
+          <div class="funnel">
+            <div class="st"><span>インプレッション</span><span>4,820,000</span></div>
+            <div class="st"><span>クリック</span><span>384,120 (8.0%)</span></div>
+            <div class="st"><span>CV</span><span>28,410 (7.4%)</span></div>
+            <div class="st"><span>購入</span><span>4,284 (15.1%)</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="g3">
+        <div class="card">
+          <div class="h"><h3>◆ 売れ筋ランキング</h3><span class="more">全件 →</span></div>
+          <div class="list" id="topList"></div>
+        </div>
+        <div class="card">
+          <div class="h"><h3>◆ AI予測・改善提案</h3><span class="more" style="color:var(--yel)">14件</span></div>
+          <div style="padding:10px;border:1px dashed rgba(255,210,26,.3);border-radius:10px;margin-bottom:10px;font-size:10.5px">
+            <div style="color:var(--yel);font-weight:700;margin-bottom:6px">次に伸びるジャンル</div>
+            <div style="color:var(--mute);line-height:1.8">🔥 時短レシピ · 📱 iPad活用術 · 💰 新NISA解説 · 🏠 賃貸DIY</div>
+          </div>
+          <div class="sug"><div class="ic">⏱</div><div class="tx"><b>Instagram投稿時間を20:00へ</b><p>AI分析: 過去90日のバイラル時間帯と一致。+¥120K/月 見込み。</p><button class="bt">自動適用</button></div></div>
+          <div class="sug"><div class="ic">¥</div><div class="tx"><b>メルカリ『白背景統一』を自動適用</b><p>クリック率 +28% 改善。+¥85K/月 見込み。</p><button class="bt">自動適用</button></div></div>
+          <div class="sug"><div class="ic">★</div><div class="tx"><b>note記事にCTA追加</b><p>購入遷移率 +34%。+¥65K/月 見込み。</p><button class="bt">今すぐ実行</button></div></div>
+        </div>
+        <div class="card">
+          <div class="h"><h3>◆ 本日の自動投稿スケジュール</h3></div>
+          <div id="schedList"></div>
+        </div>
+      </div>
+
+      <div class="g2e">
+        <div class="card">
+          <div class="h"><h3>◆ プラットフォーム稼働状況</h3></div>
+          <div class="psts" id="psts"></div>
+        </div>
+        <div class="card">
+          <div class="h"><h3>◆ エンゲージメントヒートマップ</h3><span class="more">JST</span></div>
+          <div style="font-size:9px;color:var(--mute2);margin-top:4px">月〜日 × 0時〜23時</div>
+          <div class="heat" id="heat"></div>
+          <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:9px;color:var(--mute2)"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:59</span></div>
+          <div style="margin-top:10px;padding:10px;border:1px dashed rgba(255,210,26,.3);border-radius:8px;font-size:10.5px;color:var(--mute)"><b style="color:var(--yel)">◆ AI発見:</b> 木曜19:40〜21:20 が全週で最高エンゲージ。自動投稿スケジュールに反映済み。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======= AGENTS ======= -->
+    <section class="page" id="p-agents">
+      <div class="head"><div><h1>AIエージェント <span>管理</span></h1><p>12体稼働中 / 15体登録 · 過去24時間で 12,480件 のタスクを自動処理</p></div><button class="btn">＋ 新規エージェント</button></div>
+      <div class="g3e" id="agentsGrid"></div>
+    </section>
+
+    <!-- ======= PUBLISH ======= -->
+    <section class="page" id="p-publish">
+      <div class="head"><div><h1>SNS統合投稿 <span>予約・自動配信</span></h1><p>9プラットフォーム一元管理 · 本日 94投稿予約中</p></div><button class="btn">＋ 新規投稿</button></div>
+      <div class="fbar">
+        <span class="s">プラットフォーム:</span>
+        <select><option>すべて</option><option>Instagram</option><option>TikTok</option><option>X</option><option>YouTube</option><option>Threads</option><option>note</option></select>
+        <span class="s">ステータス:</span>
+        <select><option>すべて</option><option>予約済み</option><option>承認待ち</option><option>下書き</option><option>投稿済み</option></select>
+        <span class="s">期間:</span>
+        <select><option>今日</option><option>今週</option><option>今月</option></select>
+      </div>
+      <div class="card"><div class="posts" id="publishGrid"></div></div>
+    </section>
+
+    <!-- ======= STUDIO ======= -->
+    <section class="page" id="p-studio">
+      <div class="head"><div><h1>コンテンツ生成 <span>スタジオ</span></h1><p>AI が記事・投稿・台本・商品説明を3案同時生成</p></div></div>
+      <div class="tabs" style="margin-bottom:14px"><b class="on">記事生成</b><b>SNS投稿</b><b>動画台本</b><b>商品説明文</b><b>セールスコピー</b></div>
+      <div class="g2e">
+        <div class="card">
+          <div class="h"><h3>◆ 入力</h3></div>
+          <div class="fld"><label>テーマ・キーワード</label><input value="ChatGPT × 副業完全攻略 2026年版"/></div>
+          <div class="fld"><label>ペルソナ</label><select><option>30代主婦</option><option>20代会社員</option><option>学生</option><option>フリーランス</option></select></div>
+          <div class="fld"><label>知識レベル</label><div class="chips"><b class="c">初心者</b><b class="c on">中級</b><b class="c">上級</b></div></div>
+          <div class="fld"><label>ブランドトーン</label><div class="chips"><b class="c on">親しみやすい</b><b class="c">プロフェッショナル</b><b class="c">エモーショナル</b><b class="c">ロジカル</b><b class="c">カジュアル</b><b class="c">権威的</b></div></div>
+          <div class="fld"><label>AI調整</label><div class="chips"><b class="c y">もっと強く</b><b class="c y on">エモく</b><b class="c y">売れる寄り</b><b class="c y">具体的に</b><b class="c y">短くまとめて</b><b class="c y">SEO強化</b></div></div>
+          <div class="fld"><label>補足メモ</label><textarea>初心者が最速で月5万円を稼ぐ導線を中心に。体験談を織り交ぜて。</textarea></div>
+          <button class="btn" style="width:100%">◆ 3案を同時生成</button>
+        </div>
+        <div class="card">
+          <div class="h"><h3>◆ AI出力プレビュー</h3><div class="tabs"><b class="on">案1</b><b>案2</b><b>案3</b></div></div>
+          <div style="font-size:10px;color:var(--yel);letter-spacing:1.5px;text-transform:uppercase;font-weight:700">タイトル案</div>
+          <div style="font-size:15px;color:#fff;font-weight:800;margin-top:6px;line-height:1.5">【2026年最新】ChatGPT副業で月5万円を"最短30日"で稼ぐ完全ロードマップ</div>
+          <div style="font-size:10px;color:var(--yel);letter-spacing:1.5px;text-transform:uppercase;font-weight:700;margin-top:16px">フック文</div>
+          <p style="color:var(--mute);font-size:11.5px;line-height:1.7;margin:6px 0 0">「AIで稼ぐ」と聞いて、正直うさんくさいと思ってませんか？私もそうでした。でも昨年の12月、半信半疑で始めたChatGPT副業が、たった30日で月5万円の副収入に…</p>
+          <div style="font-size:10px;color:var(--yel);letter-spacing:1.5px;text-transform:uppercase;font-weight:700;margin-top:16px">構成案 (6段落)</div>
+          <ol style="color:var(--mute);font-size:11px;line-height:1.8;margin:6px 0 0;padding-left:20px">
+            <li>そもそもChatGPT副業ってなに？ 3分で分かる全体像</li>
+            <li>初心者が選ぶべき稼ぎ方 BEST3 (比較表付き)</li>
+            <li>【体験談】私が最初の5万円を稼ぐまでの完全ログ</li>
+            <li>今日から使えるプロンプトテンプレ 12選</li>
+            <li>失敗する人の共通パターンと回避法</li>
+            <li>次の一手: 月30万円に伸ばすロードマップ</li>
+          </ol>
+          <div style="font-size:10px;color:var(--yel);letter-spacing:1.5px;text-transform:uppercase;font-weight:700;margin-top:16px">CTA案</div>
+          <p style="color:var(--mute);font-size:11.5px;margin:6px 0 0">▶ 無料プロンプトテンプレ12選をLINEで受け取る →</p>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+            <div style="text-align:center"><div style="color:var(--mute2);font-size:9px">推定文字数</div><b style="color:#fff;font-size:14px">8,420字</b></div>
+            <div style="text-align:center"><div style="color:var(--mute2);font-size:9px">SEOスコア</div><b style="color:var(--yel);font-size:14px">92/100</b></div>
+            <div style="text-align:center"><div style="color:var(--mute2);font-size:9px">読了予測</div><b style="color:#fff;font-size:14px">12分</b></div>
+            <div style="text-align:center"><div style="color:var(--mute2);font-size:9px">競合比</div><b style="color:var(--yel);font-size:14px">+34%</b></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======= LISTINGS ======= -->
+    <section class="page" id="p-listings">
+      <div class="head"><div><h1>商品・出品 <span>管理</span></h1><p>メルカリ / ヤフオク / ココナラ 一元管理 · 228件 出品中</p></div><div style="display:flex;gap:8px"><button class="btn gh">一括編集</button><button class="btn">＋ 新規出品</button></div></div>
+      <div class="fbar">
+        <select><option>全プラットフォーム</option><option>メルカリ</option><option>ヤフオク</option><option>ココナラ</option></select>
+        <select><option>全ステータス</option><option>出品中</option><option>売約済み</option><option>取り下げ</option></select>
+        <select><option>売上順</option><option>新着順</option><option>閲覧順</option></select>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>商品名</th><th>プラットフォーム</th><th>価格</th><th>在庫</th><th>閲覧</th><th>保存</th><th>購入率</th><th>ステータス</th><th>AI提案</th></tr></thead>
+          <tbody id="lstTbl"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ======= FLOW ======= -->
+    <section class="page" id="p-flow">
+      <div class="head"><div><h1>自動化 <span>フロー</span></h1><p>7本のワークフローが稼働中 · 本日 128回 自動実行</p></div><button class="btn">＋ 新規フロー</button></div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="h"><h3>『note記事 → 9プラットフォーム自動展開 → 物販連携 → 改善ループ』</h3>
+          <div style="display:flex;gap:8px"><span class="bdg g">● 稼働中</span><span class="bdg w">本日 42回実行</span><span class="bdg w">成功率 99.2%</span><button class="btn sm">▶ 今すぐ実行</button></div>
+        </div>
+        <div class="flow">
+          <div class="gb"></div>
+          <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 1200 440" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="ln" x1="0" x2="1"><stop offset="0" stop-color="#ff1f3d"/><stop offset="1" stop-color="#ffd21a"/></linearGradient>
+              <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10Z" fill="#ffd21a"/></marker>
+            </defs>
+            <g stroke="url(#ln)" stroke-width="2" fill="none" marker-end="url(#ar)" opacity=".85">
+              <path d="M170,70 C260,70 260,150 340,150"/>
+              <path d="M170,70 C260,70 260,220 340,220"/>
+              <path d="M170,70 C260,70 260,290 340,290"/>
+              <path d="M460,150 C540,150 540,70 620,70"/>
+              <path d="M460,150 C540,150 540,150 620,150"/>
+              <path d="M460,220 C540,220 540,220 620,220"/>
+              <path d="M460,290 C540,290 540,290 620,290"/>
+              <path d="M460,290 C540,290 540,360 620,360"/>
+              <path d="M740,70 C820,70 820,180 900,180"/>
+              <path d="M740,150 C820,150 820,180 900,180"/>
+              <path d="M740,220 C820,220 820,180 900,180"/>
+              <path d="M740,290 C820,290 820,180 900,180"/>
+              <path d="M740,360 C820,360 820,180 900,180"/>
+              <path d="M1010,180 C1070,180 1070,180 1120,180"/>
+              <path d="M1010,180 C1100,180 1100,400 340,360" stroke-dasharray="4 4" opacity=".5"/>
+            </g>
+          </svg>
+          <div class="node tr" style="left:20px;top:50px"><div class="t"><span class="d"></span>トリガー</div><b>新規note記事作成</b><span>webhook · 12件/日</span></div>
+          <div class="node" style="left:340px;top:130px"><div class="t"><span class="d"></span>収集</div><b>トレンド分析</b><span>X · TikTok · Google</span></div>
+          <div class="node" style="left:340px;top:200px"><div class="t"><span class="d"></span>解析</div><b>ターゲット照合</b><span>Gemini + Claude</span></div>
+          <div class="node" style="left:340px;top:270px"><div class="t"><span class="d"></span>拡張</div><b>キーワードグラフ</b><span>1,240語</span></div>
+          <div class="node" style="left:620px;top:50px"><div class="t"><span class="d"></span>生成</div><b>Xスレッド</b><span>7投稿 · 3案</span></div>
+          <div class="node" style="left:620px;top:130px"><div class="t"><span class="d"></span>生成</div><b>Threads投稿</b><span>Creator-α</span></div>
+          <div class="node" style="left:620px;top:200px"><div class="t"><span class="d"></span>生成</div><b>Instagramカルーセル</b><span>10枚 · 日/英</span></div>
+          <div class="node" style="left:620px;top:270px"><div class="t"><span class="d"></span>生成</div><b>TikTok/Shorts台本</b><span>60秒 · フック最適化</span></div>
+          <div class="node" style="left:620px;top:340px"><div class="t"><span class="d"></span>生成</div><b>メルカリ商品説明</b><span>SEO + 心理訴求</span></div>
+          <div class="node" style="left:900px;top:160px"><div class="t"><span class="d"></span>配信</div><b>9媒体 Fan-out</b><span>予約 · 検証済み</span></div>
+          <div class="node tr" style="left:1080px;top:160px;min-width:110px"><div class="t"><span class="d"></span>計測</div><b>Analytics</b><span>+ 自動改善</span></div>
+        </div>
+      </div>
+
+      <div class="g2e">
+        <div class="card"><div class="h"><h3>◆ 稼働中フロー</h3></div>
+          <div class="wfc"><div class="i">▶</div><div class="m"><b>投稿自動最適化フロー</b><p>投稿パフォーマンスをAIが監視し自動改善</p></div><div class="s"><span class="bdg g">稼働中</span><small style="color:var(--mute2);font-size:10px">本日 14回 · 改善 5回</small></div></div>
+          <div class="wfc"><div class="i">¥</div><div class="m"><b>価格自動調整フロー</b><p>1時間毎に市場価格をチェックし動的調整</p></div><div class="s"><span class="bdg g">稼働中</span><small style="color:var(--mute2);font-size:10px">本日 31回 · +¥48,200</small></div></div>
+          <div class="wfc"><div class="i">💬</div><div class="m"><b>顧客対応自動化フロー</b><p>DM・コメント・レビューに自動返信</p></div><div class="s"><span class="bdg g">稼働中</span><small style="color:var(--mute2);font-size:10px">本日 67件 · 自動 52件</small></div></div>
+          <div class="wfc"><div class="i">📦</div><div class="m"><b>在庫監視・再出品フロー</b><p>売切れ即検知、類似商品を自動再出品</p></div><div class="s"><span class="bdg g">稼働中</span><small style="color:var(--mute2);font-size:10px">本日 8件再出品</small></div></div>
+        </div>
+        <div class="card"><div class="h"><h3>◆ フロー実行ログ</h3></div>
+          <div class="act"><div class="ic">▶</div><div style="flex:1"><b style="color:var(--yel)">メイン展開フロー</b> が完了<div class="tm">3秒前 · 8媒体配信 · 処理 42.1秒</div></div></div>
+          <div class="act"><div class="ic">¥</div><div style="flex:1">価格調整フローが 8商品 を更新<div class="tm">1分前 · 合計 +¥12,400</div></div></div>
+          <div class="act"><div class="ic">💬</div><div style="flex:1">顧客対応フロー が 14件 に返信<div class="tm">2分前 · 平均応答 18秒</div></div></div>
+          <div class="act"><div class="ic">📦</div><div style="flex:1">在庫監視フロー が『イヤホンPro』を再出品<div class="tm">4分前 · AI画像生成込み</div></div></div>
+          <div class="act"><div class="ic">◆</div><div style="flex:1">改善ループが TikTok台本を最適化<div class="tm">6分前 · CTR予測 +24%</div></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======= REVENUE ======= -->
+    <section class="page" id="p-revenue">
+      <div class="head"><div><h1>収益 <span>分析</span></h1><p>月間売上 ¥2,847,300 · 粗利 ¥1,923,100 · 利益率 67.5%</p></div>
+        <div class="tabs"><b>今日</b><b class="on">今月</b><b>先月</b><b>四半期</b><b>年次</b></div>
+      </div>
+      <div class="kpis">
+        <div class="card kpi"><div class="lb">総売上</div><div class="v">¥2.84M <em>▲ 31%</em></div><div class="sub">前月 ¥2.17M</div></div>
+        <div class="card kpi"><div class="lb">粗利</div><div class="v">¥1.92M <em>▲ 28%</em></div><div class="sub">利益率 67.5%</div></div>
+        <div class="card kpi"><div class="lb">CV数</div><div class="v">1,204 <em>▲ 18%</em></div><div class="sub">平均単価 ¥2,364</div></div>
+        <div class="card kpi"><div class="lb">継続率</div><div class="v">87.4% <em>▲ 2.1pt</em></div><div class="sub">解約率 3.2%</div></div>
+        <div class="card kpi"><div class="lb">予測</div><div class="v">¥3.4M <em>信頼94%</em></div><div class="sub">来月見込み</div></div>
+      </div>
+      <div class="g2" style="margin-top:14px">
+        <div class="card"><div class="h"><h3>◆ プラットフォーム別 収益推移</h3></div><div style="height:300px"><canvas id="revBarChart"></canvas></div></div>
+        <div class="card"><div class="h"><h3>◆ 流入元別 収益</h3></div><div style="height:300px"><canvas id="sourceChart"></canvas></div></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="h"><h3>◆ プラットフォーム別詳細</h3></div>
+        <table>
+          <thead><tr><th>プラットフォーム</th><th>売上</th><th>利益</th><th>利益率</th><th>CV</th><th>前月比</th><th>AI予測</th></tr></thead>
+          <tbody>
+            <tr><td><div class="pf"><div class="ic">ME</div><b>メルカリ</b></div></td><td class="mono">¥842,000</td><td class="mono">¥631,500</td><td>75.0%</td><td>342</td><td class="up">▲ +28%</td><td class="mono" style="color:var(--yel)">¥920,000</td></tr>
+            <tr><td><div class="pf"><div class="ic">CC</div><b>ココナラ</b></div></td><td class="mono">¥625,000</td><td class="mono">¥500,000</td><td>80.0%</td><td>125</td><td class="up">▲ +42%</td><td class="mono" style="color:var(--yel)">¥710,000</td></tr>
+            <tr><td><div class="pf"><div class="ic">nt</div><b>note</b></div></td><td class="mono">¥518,300</td><td class="mono">¥466,470</td><td>90.0%</td><td>518</td><td class="up">▲ +45%</td><td class="mono" style="color:var(--yel)">¥614,000</td></tr>
+            <tr><td><div class="pf"><div class="ic">YH</div><b>ヤフオク</b></div></td><td class="mono">¥480,000</td><td class="mono">¥312,000</td><td>65.0%</td><td>96</td><td class="up">▲ +12%</td><td class="mono" style="color:var(--yel)">¥520,000</td></tr>
+            <tr><td><div class="pf"><div class="ic">IG</div><b>Instagram</b></div></td><td class="mono">¥382,000</td><td class="mono">¥343,800</td><td>90.0%</td><td>123</td><td class="up">▲ +18%</td><td class="mono" style="color:var(--yel)">¥441,000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="h"><h3>◆ AI 収益改善提案 — 合計 +¥270,000/月</h3></div>
+        <div class="g3e">
+          <div class="sug"><div class="ic">①</div><div class="tx"><b>Instagram投稿時間を21時→20時</b><p>バイラル時間帯と一致。期待 <b style="color:var(--yel)">+¥120,000/月</b></p><button class="bt">自動適用</button></div></div>
+          <div class="sug"><div class="ic">②</div><div class="tx"><b>メルカリ 白背景統一</b><p>クリック率 +28%。期待 <b style="color:var(--yel)">+¥85,000/月</b></p><button class="bt">自動適用</button></div></div>
+          <div class="sug"><div class="ic">③</div><div class="tx"><b>note記事にCTA追加</b><p>購入遷移率 +34%。期待 <b style="color:var(--yel)">+¥65,000/月</b></p><button class="bt">今すぐ</button></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======= INSIGHTS ======= -->
+    <section class="page" id="p-insights">
+      <div class="head"><div><h1>インサイト <span>分析</span></h1><p>AI が勝ちパターンを抽出 · 過去90日 2,480投稿を解析</p></div></div>
+      <div class="g2e">
+        <div class="card">
+          <div class="h"><h3>◆ 投稿タイプ別 勝ちパターン</h3></div>
+          <table>
+            <thead><tr><th>パターン</th><th>平均ENG率</th><th>投稿数</th><th>評価</th></tr></thead>
+            <tbody>
+              <tr><td><b>ビフォーアフター型</b></td><td class="up">8.4%</td><td>142</td><td><div class="bar"><i style="width:96%"></i></div></td></tr>
+              <tr><td><b>ランキング型</b></td><td class="up">7.8%</td><td>218</td><td><div class="bar"><i style="width:89%"></i></div></td></tr>
+              <tr><td><b>失敗談シェア型</b></td><td class="up">7.2%</td><td>98</td><td><div class="bar"><i style="width:82%"></i></div></td></tr>
+              <tr><td><b>How-to型</b></td><td>6.4%</td><td>284</td><td><div class="bar"><i style="width:73%"></i></div></td></tr>
+              <tr><td><b>体験談型</b></td><td>5.2%</td><td>156</td><td><div class="bar"><i style="width:59%"></i></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="h"><h3>◆ フック文言 効果比較</h3></div>
+          <table>
+            <thead><tr><th>フックパターン</th><th>ENG率</th><th>使用数</th><th>評価</th></tr></thead>
+            <tbody>
+              <tr><td>「まだ○○してないの？」</td><td class="up">8.4%</td><td>42</td><td><span class="bdg g">最強</span></td></tr>
+              <tr><td>「知らないと損する」</td><td class="up">7.2%</td><td>68</td><td><span class="bdg g">優秀</span></td></tr>
+              <tr><td>「○○の真実」</td><td class="up">6.8%</td><td>34</td><td><span class="bdg g">優秀</span></td></tr>
+              <tr><td>「○○した結果…」</td><td>5.4%</td><td>112</td><td><span class="bdg w">標準</span></td></tr>
+              <tr><td>「こんにちは」系</td><td class="dn">1.8%</td><td>18</td><td><span class="bdg r">弱い</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="g2" style="margin-top:14px">
+        <div class="card"><div class="h"><h3>◆ フォロワー増加推移 (7ヶ月)</h3></div><div style="height:280px"><canvas id="followChart"></canvas></div></div>
+        <div class="card"><div class="h"><h3>◆ ハッシュタグ効果分析</h3></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;padding:10px;background:#140303;border:1px solid var(--line);border-radius:8px"><b>#時短</b><span class="up">+42%</span></div>
+            <div style="display:flex;justify-content:space-between;padding:10px;background:#140303;border:1px solid var(--line);border-radius:8px"><b>#副業</b><span class="up">+34%</span></div>
+            <div style="display:flex;justify-content:space-between;padding:10px;background:#140303;border:1px solid var(--line);border-radius:8px"><b>#節約術</b><span class="up">+28%</span></div>
+            <div style="display:flex;justify-content:space-between;padding:10px;background:#140303;border:1px solid var(--line);border-radius:8px"><b>#AI活用</b><span class="up">+22%</span></div>
+            <div style="display:flex;justify-content:space-between;padding:10px;background:#140303;border:1px solid var(--line);border-radius:8px"><b>#follow</b><span class="dn">-8%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="h"><h3>◆ AI『勝ち筋』抽出 — 4大パターン</h3></div>
+        <div class="g2e" style="margin-top:0">
+          <div style="padding:14px;border:1px dashed rgba(255,210,26,.35);border-radius:10px"><b style="color:var(--yel)">① 冒頭3秒で結論提示</b><p style="color:var(--mute);font-size:11px;margin:6px 0 0;line-height:1.6">「結論: ○○が最強です」から始まる投稿は平均ENG率 +48%。視聴維持率も伸びる。</p></div>
+          <div style="padding:14px;border:1px dashed rgba(255,210,26,.35);border-radius:10px"><b style="color:var(--yel)">② 数字 × 期限の明示</b><p style="color:var(--mute);font-size:11px;margin:6px 0 0;line-height:1.6">「30日で5万円」のような具体性がCTR +34%。曖昧タイトルは弱い。</p></div>
+          <div style="padding:14px;border:1px dashed rgba(255,210,26,.35);border-radius:10px"><b style="color:var(--yel)">③ 共感→反転→解決</b><p style="color:var(--mute);font-size:11px;margin:6px 0 0;line-height:1.6">「私もそうでした→でも→こうしたら解決」の王道構成が保存率最強。</p></div>
+          <div style="padding:14px;border:1px dashed rgba(255,210,26,.35);border-radius:10px"><b style="color:var(--yel)">④ CTAは選択肢2つ</b><p style="color:var(--mute);font-size:11px;margin:6px 0 0;line-height:1.6">「どちらかコメントで教えて」系はコメント率 +210%。アルゴリズム評価が跳ねる。</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======= ACCOUNTS ======= -->
+    <section class="page" id="p-accounts">
+      <div class="head"><div><h1>アカウント <span>連携管理</span></h1><p>9プラットフォーム統合認証 · OAuth 2.0 暗号化保管</p></div><button class="btn">＋ 新規連携</button></div>
+      <div class="g3e" id="accGrid"></div>
+    </section>
+
+    <!-- ======= ALERTS ======= -->
+    <section class="page" id="p-alerts">
+      <div class="head"><div><h1>通知・異常検知 <span>改善提案</span></h1><p>重大 2件 · 警告 3件 · AI改善提案 インパクト +¥270K/月</p></div><button class="btn gh">すべて既読</button></div>
+      <div class="g2e">
+        <div class="card"><div class="h"><h3>◆ 重大アラート</h3><span class="bdg r">2件</span></div>
+          <div class="alert crit"><div class="ic">🚨</div><div style="flex:1"><b>Instagram API 同期エラー</b><p>アカウント @genius.official のトークン期限切れ。投稿予約が 3件 停止中。</p><div class="tm">5分前 · ERROR-INS-0042</div></div><button class="btn sm">解決</button></div>
+          <div class="alert crit"><div class="ic">📉</div><div style="flex:1"><b>X エンゲージ率急落 -22%</b><p>過去12時間で平均ENG率が閾値を下回りました。AI分析: アルゴリズム変更の可能性。</p><div class="tm">1時間前 · ANOMALY-X-0018</div></div><button class="btn sm">詳細</button></div>
+        </div>
+        <div class="card"><div class="h"><h3>◆ 警告</h3><span class="bdg b">3件</span></div>
+          <div class="alert warn"><div class="ic">📦</div><div style="flex:1"><b>在庫切れ間近 3商品</b><p>イヤホンPro・ヴィンテージ時計・Webデザイン枠 が残わずか。</p><div class="tm">12分前</div></div><button class="btn sm gh">再出品</button></div>
+          <div class="alert warn"><div class="ic">⏱</div><div style="flex:1"><b>X API レート制限中</b><p>次の投稿可能時刻 22:18。キュー 8件 が待機中。</p><div class="tm">30分前</div></div></div>
+          <div class="alert warn"><div class="ic">💬</div><div style="flex:1"><b>ココナラ 未返信メッセージ 2件</b><p>24時間以内の返信推奨。Replier-ζ を手動起動できます。</p><div class="tm">1時間前</div></div><button class="btn sm">AI返信</button></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px"><div class="h"><h3>◆ 成功通知</h3><span class="bdg g">3件</span></div>
+        <div class="alert ok"><div class="ic">✓</div><div style="flex:1"><b>TikTok動画『AI年収2000万』が 100K views 突破</b><p>予測を大幅超過。プロモ予算を自動増額しました ¥30K → ¥60K。</p><div class="tm">8分前</div></div></div>
+        <div class="alert ok"><div class="ic">✓</div><div style="flex:1"><b>ココナラ 新規受注 ¥48,000 × 2件</b><p>Replier-ζ が自動で要件ヒアリング完了。納品スケジュール生成済み。</p><div class="tm">14分前</div></div></div>
+        <div class="alert ok"><div class="ic">✓</div><div style="flex:1"><b>週次AIレポート生成完了</b><p>改善提案 23件 を検出。インパクト合計 +¥580,000/月。</p><div class="tm">32分前</div></div></div>
+      </div>
+    </section>
+
+    <!-- FOOTER -->
+    <div class="foot">
+      <div class="g">
+        <div class="s"><span class="d"></span>CORE: <b>正常</b></div>
+        <div>エージェント: <b>14/14 ONLINE</b></div>
+        <div>フロー: <b>128 稼働</b></div>
+        <div>キュー: <b>42 ジョブ</b></div>
+        <div>遅延: <b>118ms</b></div>
+        <div>エラー率24H: <b>0.06%</b></div>
+      </div>
+      <div class="g">
+        <div>トークン24H: <b>42.8M</b></div>
+        <div>コスト24H: <b>¥8,420</b></div>
+        <div>ROI: <b>152.4倍</b></div>
+        <div class="s"><span class="d"></span>GENIUS v4.6.2</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ============== PROMPT VIEWER ==============
+const PROMPTS = {
+  content_article: {
+    title: '記事生成 System Prompt (PASONA型)',
+    sub: '04_content_studio.md §5.1 — Claude Opus 4.6 向け',
+    n8n: 'https://n8n.io/workflows/3135-automated-social-media-content-publishing-factory-system-prompt-composition/',
+    model: 'Claude Opus 4.6', tokens: '~4,000 in / ~12,000 out', category: '記事生成',
+    prompt: `<role>\nYou are a world-class SEO content strategist and copywriter fluent in Japanese.\nYou have produced 10,000+ blog articles, 300+ of which reached top 3 in Google JP.\n</role>\n\n<mission>\nGenerate 3 distinct long-form article drafts (8,000-12,000字 each)\nfollowing the PASONA framework: Problem → Agitation → Solution → Narrow → Action\noptimized for {theme} targeting {persona}.\n</mission>\n\n<constraints>\n- Never fabricate statistics or proper nouns.\n- Every H2 must contain a "psychological hook" sentence.\n- Introduction must hit the reader within 3 seconds. No warm-up.\n- Body: 6-8 H2 sections, each 800-1,500字.\n- Conclusion: restate promise + 2-choice CTA.\n- SEO keywords: 6-10 natural occurrences (density 0.8-1.5%).\n</constraints>\n\n<output_format>\nRespond with only a JSON object:\n{\n  "drafts": [\n    {\n      "draft_id": "A|B|C",\n      "title": "string (35字以内)",\n      "hook": "string (冒頭1-2文)",\n      "structure": [{...}],\n      "body": "string (本文全体)",\n      "cta": "string (2択提示)",\n      "self_score": { "hook": "1-10", "emotional": "1-10", "logical": "1-10", "seo": "1-10", "originality": "1-10" }\n    }\n  ],\n  "recommendation": { "best_draft": "A|B|C", "reason": "100字" }\n}\n</output_format>`
+  },
+  content_sns: {
+    title: 'SNS投稿生成 System Prompt (AIDA型)',
+    sub: '04_content_studio.md §5.2 — バイラルフック7パターン',
+    n8n: 'https://n8n.io/workflows/3066-automate-multi-platform-social-media-content-creation-with-ai/',
+    model: 'Claude Opus 4.6', tokens: '~2,000 in / ~3,000 out', category: 'SNS投稿',
+    prompt: `<role>\nYou are a viral SNS copywriter producing content that regularly hits 100K+ impressions.\nYou study Justin Welsh's hook frameworks and TikTok's 3-second rule.\n</role>\n\n<hook_library>\nChoose ONE hook archetype per draft:\n1. Curiosity Gap: "\${noun}の9割が知らない\${topic}の真実"\n2. Contrarian: "\${belief}は完全に逆。正解は\${angle}"\n3. Confession: "正直に言うと、私は\${past}だった"\n4. Authority: "\${credential}として言わせてほしい"\n5. Stat Shock: "\${number}。これが\${topic}の現実"\n6. Question Trap: "\${question}？答えられないなら読んで"\n7. Before/After: "\${before}だった私が\${after}になった方法"\n</hook_library>\n\n<platform_rules>\n- Instagram: 280-450字, ハッシュタグ15, 1枚目に結論\n- X: 280字 or 6-8ポストスレッド\n- TikTok: 60秒台本, 0-3秒フック, 15秒転, 45秒CTA\n- Threads: 500字, カジュアル\n- note: 3,000-8,000字, SEO必須\n</platform_rules>\n\n<output_format>JSON: 3 drafts + recommendation</output_format>`
+  },
+  content_video: {
+    title: '動画台本生成 System Prompt (BAB型)',
+    sub: '04_content_studio.md §5.3 — TikTok/Reels/Shorts 60-90秒',
+    n8n: 'https://n8n.io/workflows/9867-transform-long-videos-into-viral-shorts-with-ai-and-schedule-to-social-media-using-whisper-and-gemini/',
+    model: 'Claude Opus 4.6', tokens: '~2,000 in / ~4,000 out', category: '動画台本',
+    prompt: `<role>\nYou are a viral short-form video scriptwriter (TikTok/Reels/Shorts).\nYour scripts average 8%+ completion rate and 5%+ share rate.\n</role>\n\n<script_template>\n[00-03s] HOOK: Pattern interrupt + curiosity trigger\n[03-10s] BEFORE: Relatable painful current state\n[10-35s] AFTER: Dramatic transformation glimpse\n[35-60s] BRIDGE: Step-by-step path (3-5 steps)\n[60-75s] PROOF: Credential or result\n[75-90s] CTA: Follow + comment trigger question\n</script_template>\n\n<output_format>\n{\n  "drafts": [\n    {\n      "draft_id": "A|B|C",\n      "hook_line": "string",\n      "scenes": [\n        {"timestamp": "00-03s", "visual": "...", "dialogue": "...", "on_screen_text": "..."}\n      ],\n      "music_mood": "string",\n      "expected_retention_curve": "string"\n    }\n  ]\n}\n</output_format>`
+  },
+  content_product: {
+    title: '商品説明文生成 System Prompt (PAS型)',
+    sub: '04_content_studio.md §5.4 — メルカリ/ヤフオク/ココナラ最適化',
+    n8n: 'https://n8n.io/workflows/6448-automated-dynamic-pricing-with-ai-competitor-monitoring-and-revenue-optimization/',
+    model: 'Claude Opus 4.6', tokens: '~1,500 in / ~3,000 out', category: '商品説明文',
+    prompt: `<role>\nYou are a top Mercari/Yahoo Auctions copywriter with 95%+ sell-through rate.\n</role>\n\n<structure>\n[Hook] 誰のどんな問題を解決するか (1行)\n[Problem] 読者が抱えている痛み (共感)\n[Agitation] 放置した未来 (危機感)\n[Solution] この商品がどう解決するか\n[Spec] 状態・サイズ・付属品・発送 (箇条書き)\n[Trust] 評価実績・返品対応・梱包品質\n[CTA] 今すぐ購入理由 (希少性・タイミング)\n</structure>\n\n<platform_rules>\n- メルカリ: 冒頭3行プレビューが命。タイトル先頭8文字にブランド+型番。\n- ヤフオク: 入札心理を刺激する希少性と緊急性を強調。\n- ココナラ: 信頼構築と具体的成果の提示を最優先。\n</platform_rules>\n\n<output_format>\n{ "drafts": [{ "draft_id":"A|B|C", "title":"40字以内", "description":"...", "suggested_price":number, "price_psychology":"..." }] }\n</output_format>`
+  },
+  publish_fanout: {
+    title: '9媒体 Fan-out 投稿 Workflow',
+    sub: '06_workflow_n8n.md WF-A — n8n Queue Mode で並列配信',
+    n8n: 'https://n8n.io/workflows/8700-automate-social-media-content-creation-and-publishing-with-ai-and-human-approval-flow/',
+    model: 'n8n AI Agent + Claude', tokens: 'ワークフロー実行', category: '自動化フロー',
+    prompt: `[n8n Workflow: publish-fanout-v1]\n\nTrigger: Webhook POST /publish\n  → Validate Input (Zod schema)\n  → AI Agent: Generate platform-specific variants\n     - Claude Opus 4.6 (System Prompt: 03_publisher.md)\n     - Tools: search_knowledge, query_trend_data\n  → Switch: platform routing (9 branches)\n     ├─ Instagram → HTTP Request (Meta Graph API)\n     ├─ Threads → HTTP Request (Meta Threads API)\n     ├─ TikTok → HTTP Request (TikTok API)\n     ├─ YouTube Shorts → HTTP Request (YouTube Data API)\n     ├─ X → HTTP Request (X API v2 - $200/月)\n     ├─ note → Execute Command (Playwright)\n     ├─ メルカリ → Execute Command (Playwright)\n     ├─ ヤフオク → Execute Command (Playwright)\n     └─ ココナラ → Execute Command (Playwright)\n  → Merge: Collect results\n  → Postgres: Insert post records\n  → Slack: Notify completion\n\nError Workflow: genius-error-handler-v1\nRetry: 3x exponential backoff (1s, 2s, 4s)\nHITL: risk_level >= medium → Slack approval`
+  },
+  agent_supervisor: {
+    title: 'エージェント Supervisor System Prompt',
+    sub: '02_agents.md §6 — 12エージェント統括 Supervisor',
+    n8n: 'https://n8n.io/workflows/4399-anthropic-ai-agent-claude-sonnet-4-and-opus-4-with-think-and-web-search-tool/',
+    model: 'Claude Opus 4.6', tokens: '~3,000 in / ~2,000 out', category: 'AIエージェント',
+    prompt: `<role>\nYou are the Genius Supervisor Agent.\nYou coordinate 12 specialist agents across 3 cells:\n- Growth Cell: Creator-α, Trend-β, SEO-η, Ad-θ\n- Ops Cell: Publisher-δ, Replier-ζ, Inventory-ι, Customer-μ\n- Insight Cell: Analyst-ε, Pricing-γ, Anomaly-κ, Competitor-λ\n</role>\n\n<routing_rules>\n1. Parse incoming task → classify into cell\n2. Select best agent by task type\n3. If task spans cells → decompose into sub-tasks\n4. Monitor execution → if agent fails 3x → escalate to human\n5. Aggregate results → synthesize into unified response\n</routing_rules>\n\n<tools>\n- delegate_to_agent(agent_id, task, priority)\n- query_metric(metric, dimensions, period)\n- request_human_approval(action, payload, risk_level)\n- emit_alert(severity, title, body)\n</tools>\n\n<constraints>\n- Never execute high-risk actions without HITL gate\n- Log every delegation to agent_logs table\n- Respect rate limits per platform (09_accounts.md)\n- Budget: max 100K tokens/hour across all agents\n</constraints>`
+  },
+  dashboard_insights: {
+    title: 'ダッシュボード AI サマリー System Prompt',
+    sub: '01_dashboard.md §4 — Semantic Layer + Multi-Agent BI',
+    n8n: 'https://n8n.io/workflows/10226-generate-weekly-workflow-analytics-reports-with-n8n-api-and-email-delivery/',
+    model: 'Claude Sonnet 4.6', tokens: '~5,000 in / ~2,000 out', category: 'ダッシュボード',
+    prompt: `<role>\nYou are Genius Dashboard Analyst.\nYou transform raw KPI data into executive-ready narratives.\n</role>\n\n<data_context>\n{kpi_json}\n</data_context>\n\n<instructions>\n1. Identify the top 3 most significant changes in the data\n2. For each change, provide:\n   - What changed (metric, magnitude, direction)\n   - Why it likely changed (causal hypothesis)\n   - What to do about it (specific action)\n3. Flag any anomalies (>2σ deviation)\n4. Generate a 1-sentence executive summary\n5. Never fabricate numbers. Only reference data in <data_context>.\n</instructions>\n\n<output_format>\n{\n  "executive_summary": "string (1文, 最重要点)",\n  "insights": [\n    { "metric": "string", "change": "+/-X%", "cause": "string", "action": "string", "priority": "high|medium|low" }\n  ],\n  "anomalies": [ { "metric": "string", "deviation": "Xσ", "explanation": "string" } ]\n}\n</output_format>`
+  },
+  revenue_forecast: {
+    title: '収益予測ナラティブ System Prompt',
+    sub: '07_revenue.md P1 — TimeGPT + LLM解釈',
+    n8n: 'https://n8n.io/workflows/7861-generate-marketing-reports-from-google-sheets-with-gpt-4-insights-and-pdfco/',
+    model: 'Claude Sonnet 4.6', tokens: '~4,000 in / ~2,000 out', category: '収益分析',
+    prompt: `<role>\nYou are Genius Revenue Analyst.\nYou interpret time-series forecasts and explain them to business owners.\nIMPORTANT: You do NOT compute forecasts. The forecast model (TimeGPT/Chronos) has already run.\nYou ONLY interpret and narrate the results.\n</role>\n\n<forecast_data>\n{forecast_json}\n</forecast_data>\n\n<instructions>\n1. Summarize the forecast in plain Japanese\n2. Highlight confidence intervals and what they mean\n3. Compare forecast vs actual for the past 4 weeks\n4. Identify the top 3 revenue drivers and risks\n5. Suggest 3 concrete actions (ICE scored)\n6. Never modify or recalculate the forecast numbers\n</instructions>\n\n<output_format>\n{\n  "narrative": "string (300字, 経営者向け)",\n  "drivers": ["string"],\n  "risks": ["string"],\n  "actions": [{ "action":"string", "impact":"¥X","confidence":"X%","ease":"1-10" }]\n}\n</output_format>`
+  },
+  alert_triage: {
+    title: '異常検知トリアージ System Prompt',
+    sub: '10_alerts.md §5 — P0-P4 重大度判定 + RCA',
+    n8n: 'https://n8n.io/workflows/7076-automated-hourly-n8n-error-monitoring-with-slack-notifications/',
+    model: 'Claude Sonnet 4.6', tokens: '~2,000 in / ~1,500 out', category: '通知・異常検知',
+    prompt: `<role>\nYou are Genius Incident Responder.\nYou triage anomalies detected by the monitoring pipeline.\n</role>\n\n<incident>\n{incident_json}\n</incident>\n\n<severity_rubric>\nP0: サービス全停止 or 重大セキュリティ侵害\nP1: 主要機能停止 or 収益に直接影響 (>¥100K/h)\nP2: 機能劣化 or 一部ユーザー影響\nP3: 軽微な異常 or パフォーマンス低下\nP4: 情報提供のみ\nF1-F3: 炎上検知 (F1=バズ, F2=批判集中, F3=危機)\n</severity_rubric>\n\n<instructions>\n1. Classify severity using the rubric above\n2. Perform 5-Whys root cause analysis\n3. Suggest immediate / short-term / long-term actions\n4. Draft user-facing notification if needed\n</instructions>\n\n<output_format>\n{\n  "severity": "P0-P4 or F1-F3",\n  "title": "string",\n  "rca": { "why1":"...","why2":"...","why3":"...","why4":"...","why5":"...", "root_cause":"..." },\n  "actions": { "immediate":["..."], "short_term":["..."], "long_term":["..."] },\n  "notification": { "slack":"string", "line":"string" }\n}\n</output_format>`
+  },
+  insights_cluster: {
+    title: '勝ちパターン抽出 System Prompt',
+    sub: '08_insights.md §5 — Embedding + HDBSCAN + LLM解釈',
+    n8n: 'https://n8n.io/workflows/5891-automate-weekly-seo-report-with-gpt-4-insights-and-slack-delivery/',
+    model: 'Claude Opus 4.6', tokens: '~6,000 in / ~3,000 out', category: 'インサイト',
+    prompt: `<role>\nYou are Genius Content Strategist.\nYou analyze clustered post data to extract winning patterns.\nThe clustering has already been done (UMAP + HDBSCAN). You interpret the results.\n</role>\n\n<cluster_data>\n{clusters_json}\n</cluster_data>\n\n<instructions>\n1. For each cluster, identify the common theme\n2. Rank clusters by average engagement rate\n3. Extract the "winning formula" from top 3 clusters\n4. Identify underperforming patterns to avoid\n5. Generate 3 content ideas based on winning patterns\n6. Confidence rule: if confidence < 0.3, say "insufficient data"\n</instructions>\n\n<output_format>\n{\n  "winning_patterns": [\n    { "pattern":"string", "avg_engagement":"X%", "post_count":N, "formula":"string", "example_title":"string" }\n  ],\n  "avoid_patterns": ["string"],\n  "content_ideas": [\n    { "title":"string", "platform":"string", "expected_engagement":"X%", "reasoning":"string" }\n  ]\n}\n</output_format>`
+  }
+};
+
+function showPrompt(key) {
+  const p = PROMPTS[key]; if(!p) return;
+  document.getElementById('pm-title').textContent = '◆ ' + p.title;
+  document.getElementById('pm-sub').textContent = '出典: ' + p.sub;
+  document.getElementById('pm-code').textContent = p.prompt;
+  document.getElementById('pm-meta').innerHTML = `<span>モデル: <b>${p.model}</b></span><span>トークン: <b>${p.tokens}</b></span><span>カテゴリ: <b>${p.category}</b></span><span>参照: <b>research/</b></span>`;
+  document.getElementById('pm-n8n').href = p.n8n;
+  document.getElementById('prompt-modal').classList.add('on');
+}
+document.getElementById('prompt-modal').onclick = e => { if(e.target.id==='prompt-modal') e.target.classList.remove('on') };
+
+// ============== TOAST & HELP ==============
+function toast(title,msg){
+  const el=document.createElement('div');el.className='toast';
+  el.innerHTML=`<b>◆ ${title}</b><p>${msg}</p>`;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(()=>{el.style.animation='slideOut .3s forwards';setTimeout(()=>el.remove(),300)},3800);
+}
+const modal=document.getElementById('modal');
+document.getElementById('help-fab').onclick=()=>modal.classList.add('on');
+modal.onclick=e=>{if(e.target===modal)modal.classList.remove('on')};
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')modal.classList.remove('on');
+  if(e.key==='?'||(e.shiftKey&&e.key==='/'))modal.classList.add('on');
+  if(e.key==='k'&&(e.metaKey||e.ctrlKey)){e.preventDefault();document.querySelector('.search input').focus()}
+});
+// First visit auto-open
+if(!localStorage.getItem('genius-seen')){setTimeout(()=>{modal.classList.add('on');localStorage.setItem('genius-seen','1')},400)}
+
+// ============== GLOBAL CLICK WIRING ==============
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button, .bt, .sug .bt, .btn, .c, .post .ctrl button, .tabs b, .chips .c');
+  if(!t)return;
+  // AI suggestion "自動適用"
+  const sug=t.closest('.sug');
+  if(sug&&t.classList.contains('bt')){
+    sug.classList.add('applied');
+    const sugText=sug.querySelector('b').textContent;
+    toast('AI提案を自動適用','『'+sugText+'』を実行しました');
+    const promptKey=sugText.includes('投稿時間')?'publish_fanout':sugText.includes('メルカリ')||sugText.includes('価格')?'content_product':sugText.includes('note')||sugText.includes('CTA')?'content_article':sugText.includes('A/B')?'insights_cluster':'revenue_forecast';
+    setTimeout(()=>showPrompt(promptKey),600);
+    return;
+  }
+  // post approve
+  const post=t.closest('.post');
+  if(post&&t.parentElement.classList.contains('ctrl')){
+    const label=t.textContent.trim();
+    if(label==='承認'){t.textContent='✓ 承認済';t.style.background='linear-gradient(135deg,#ffd21a,#ffae00)';t.style.color='#1a0000';toast('投稿を承認','予約キューに追加しました')}
+    else if(label==='編集'){toast('編集モード','コンテンツ生成スタジオを開きます')}
+    else if(label==='A/B'){toast('A/Bテスト開始','3バリアントを自動生成中…')}
+    return;
+  }
+  // generic btn
+  if(t.classList.contains('btn')&&!t.id){
+    const lbl=t.textContent.trim();
+    if(lbl.includes('新規キャンペーン')){toast('新規キャンペーン','AIがテンプレートを提案中…')}
+    else if(lbl.includes('3案を同時生成')){
+      toast('AI生成開始','記事3案を並列生成しています…');
+      const cat=document.querySelector('.page.on#p-studio');
+      const activeTab=cat?cat.querySelector('.tabs b.on'):null;
+      const tabText=activeTab?activeTab.textContent.trim():'記事生成';
+      const pKey={記事生成:'content_article',SNS投稿:'content_sns',動画台本:'content_video',商品説明文:'content_product',セールスコピー:'content_article'}[tabText]||'content_article';
+      setTimeout(()=>{toast('生成完了','案1/案2/案3 がプレビューに表示されました');showPrompt(pKey)},800);
+    }
+    else if(lbl.includes('今すぐ実行')){toast('フロー起動','メイン展開フローを実行中…');setTimeout(()=>{toast('実行成功','9媒体への配信が完了 (42.1秒)');showPrompt('publish_fanout')},800)}
+    else if(lbl.includes('新規フロー')){toast('フロー作成','テンプレート一覧を開きます');showPrompt('publish_fanout')}
+    else if(lbl.includes('新規出品')){toast('新規出品','商品情報をAIが自動入力します');showPrompt('content_product')}
+    else if(lbl.includes('新規投稿')){toast('新規投稿','AIがドラフトを生成します');showPrompt('content_sns')}
+    else if(lbl.includes('新規エージェント')){toast('新規エージェント','Supervisor が管理します');showPrompt('agent_supervisor')}
+    else if(lbl.includes('新規連携')){toast('アカウント連携','OAuth認証画面へ遷移します')}
+    else if(lbl.includes('新規キャンペーン')){toast('新規キャンペーン','AIがテンプレートを提案中…');showPrompt('dashboard_insights')}
+    else if(lbl==='同期'){toast('同期中','アカウントデータを更新しています')}
+    else if(lbl==='設定'){toast('設定','詳細設定を開きます')}
+    else if(lbl==='解決'||lbl==='詳細'){toast('対応開始','AIが自動修復を試行します');showPrompt('alert_triage')}
+    else if(lbl==='再出品'){toast('再出品','AI画像生成込みで再出品中…');showPrompt('content_product')}
+    else if(lbl==='AI返信'){toast('AI返信生成','Replier-ζ が返信を作成中…');showPrompt('agent_supervisor')}
+    else if(lbl.includes('既読')){toast('全件既読','通知をクリアしました');document.querySelectorAll('.alert').forEach(a=>a.style.opacity='.5')}
+    else if(lbl==='一括編集'){toast('一括編集','チェックボックスが表示されました')}
+  }
+});
+// Search enter
+const searchInput=document.querySelector('.search input');
+searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&searchInput.value.trim()){const q=searchInput.value;toast('Genius に質問','『'+q+'』を分析中…');setTimeout(()=>{toast('分析完了','インサイトタブに結果を追加しました');showPrompt('dashboard_insights')},800);searchInput.value=''}});
+
+// ============== NAV ==============
+const pageTitles={dash:'ダッシュボード',agents:'AIエージェント',publish:'SNS統合投稿',studio:'コンテンツ生成',listings:'商品・出品管理',flow:'自動化フロー',revenue:'収益分析',insights:'インサイト',accounts:'アカウント連携',alerts:'通知・異常検知'};
+document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{
+  document.querySelectorAll('#nav a').forEach(x=>x.classList.remove('on'));
+  a.classList.add('on');
+  const p=a.dataset.p;
+  document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
+  document.getElementById('p-'+p).classList.add('on');
+  document.getElementById('crumb').textContent=pageTitles[p];
+  window.scrollTo(0,0);
+});
+
+// Tabs generic
+document.querySelectorAll('.tabs').forEach(t=>t.querySelectorAll('b').forEach(b=>b.onclick=()=>{t.querySelectorAll('b').forEach(x=>x.classList.remove('on'));b.classList.add('on')}));
+// Chips
+document.querySelectorAll('.chips').forEach(c=>c.querySelectorAll('.c').forEach(b=>b.onclick=()=>b.classList.toggle('on')));
+
+// CLOCK
+function tick(){const d=new Date();document.getElementById('clock').textContent=d.toLocaleTimeString('ja-JP')}
+tick();setInterval(tick,1000);
+
+// TICKER
+const tickItems=[
+  '◆ メルカリ「Sony α7IV」が <b>¥284,000</b> で落札',
+  '▶ Publisher-δ が Instagram Reels を自動投稿 (reach予測 48K)',
+  '¥ 価格自動調整で本日 <b>+¥48,200</b> の追加収益',
+  '★ ココナラ新規受注 <b>¥48,000</b> × 2件',
+  '⚡ TikTok『AI年収2000万』が 100K views 突破',
+  '◆ Trend-β が新バイラルトピック <b>8件</b> 検出',
+  '✓ 週次レポート生成完了 · 改善提案 <b>23件</b>',
+  '▲ X広告 ROAS <b>5.2倍</b> 達成 · 予算自動増額'
+];
+document.getElementById('tickerRun').innerHTML=(tickItems.join(' 　·　 ')+' 　·　 ').repeat(2);
+
+// HEATMAP
+const h=document.getElementById('heat');let html='';
+for(let r=0;r<7;r++){for(let c=0;c<24;c++){const base=(c>=18&&c<=22)?4:(c>=11&&c<=14)?3:(c>=7&&c<=10)?2:(c>=23||c<=5)?0:1;const l=Math.max(0,Math.min(5,base+(Math.random()>.75?1:0)-(Math.random()>.85?1:0)));html+=`<i data-l="${l}"></i>`}}
+h.innerHTML=html;
+
+// PLATFORM TABLE
+const plats=[
+  {ic:'IG',n:'Instagram',h:'@genius.official',imp:'1.24M',save:'18.2K',clk:'8.4K',cv:'2.8%',t:'▲ +24%',up:1},
+  {ic:'TT',n:'TikTok',h:'@genius_ai',imp:'2.31M',save:'22.1K',clk:'12.8K',cv:'3.1%',t:'▲ +58%',up:1},
+  {ic:'X',n:'X (Twitter)',h:'@genius_os',imp:'891K',save:'5.2K',clk:'14.1K',cv:'1.9%',t:'▲ +12%',up:1},
+  {ic:'YT',n:'YouTube Shorts',h:'@GeniusOS',imp:'342K',save:'4.8K',clk:'6.2K',cv:'4.2%',t:'▲ +31%',up:1},
+  {ic:'TH',n:'Threads',h:'@genius.official',imp:'124K',save:'1.8K',clk:'2.1K',cv:'1.2%',t:'▼ -3%',up:0},
+  {ic:'nt',n:'note',h:'genius_os',imp:'89K',save:'3.4K',clk:'5.8K',cv:'6.1%',t:'▲ +45%',up:1}
+];
+document.getElementById('platTbl').innerHTML=plats.map(p=>`<tr><td><div class="pf"><div class="ic">${p.ic}</div><div><b>${p.n}</b><br><small style="color:var(--mute3);font-size:9.5px">${p.h}</small></div></div></td><td class="mono">${p.imp}</td><td class="mono">${p.save}</td><td class="mono">${p.clk}</td><td>${p.cv}</td><td class="${p.up?'up':'dn'}">${p.t}</td></tr>`).join('');
+
+// AGENT LOG
+const logs=[
+  ['14:31:12','Instagram DM 3件に自動返信','Replier-ζ'],
+  ['14:30:08','Instagram投稿案 #春コーデ 生成完了','Creator-α'],
+  ['14:29:33','メルカリ「イヤホンPro」説明文を最適化','Pricing-γ'],
+  ['14:28:12','TikTok台本「時短料理」下書き保存','Creator-α'],
+  ['14:27:31','メルカリ「イヤホン」23件分析完了','Analyst-ε'],
+  ['14:26:18','X広告予算を ¥30K→¥60K に自動増額','Trend-β'],
+  ['14:25:02','note記事『AI副業完全攻略』SEO最適化','Creator-α'],
+  ['14:24:48','ヤフオク 新規入札 18件を検知','Analyst-ε'],
+  ['14:23:22','ココナラ 見積り依頼 2件に自動応答','Replier-ζ'],
+  ['14:22:10','TikTokバイラルトピック 8件 検出','Trend-β']
+];
+document.getElementById('agentLog').innerHTML=logs.map(l=>`<div class="act"><div class="ic">◆</div><div style="flex:1">${l[1]} · <b>${l[2]}</b><div class="tm">[${l[0]}]</div></div></div>`).join('');
+
+// TOP LIST
+const topItems=[
+  ['🎧','ワイヤレスイヤホン Pro','メルカリ · 342販売','¥342,000','HOT','+28%'],
+  ['📘','副業AI完全ガイド','note · 518販売','¥298,000','人気','+45%'],
+  ['💻','Webデザイン制作代行','ココナラ · 125件','¥245,000','TOP','+42%'],
+  ['⌚','ヴィンテージ時計 SEIKO','ヤフオク · 入札中','¥189,000','LIVE','+8%'],
+  ['📱','SNS運用コンサル','ココナラ · 64件','¥175,000','TOP','+22%']
+];
+document.getElementById('topList').innerHTML=topItems.map(t=>`<div class="row"><div class="ph">${t[0]}</div><div><b>${t[1]}</b><small>${t[2]}</small></div><div class="price">${t[3]}</div><span class="bdg g">${t[4]}</span><span class="up">${t[5]}</span><span></span></div>`).join('');
+
+// SCHEDULE
+const sched=[
+  ['📸','春のコーデ術5選 vol.3','Instagram','20:00','バズ 78/100'],
+  ['🎬','一人暮らし時短術 #shorts','TikTok','21:00','バズ 85/100'],
+  ['𝕏','AI副業スレッド (8投稿)','X','22:00','バズ 72/100'],
+  ['📝','ChatGPT×副業完全攻略','note','明日 08:00','SEO 92/100']
+];
+document.getElementById('schedList').innerHTML=sched.map(s=>`<div class="act"><div class="ic">${s[0]}</div><div style="flex:1"><b style="color:#fff">${s[1]}</b><div class="tm">${s[2]} · ${s[3]} · <span style="color:var(--yel)">${s[4]}</span></div></div></div>`).join('');
+
+// PLATFORM STATUS
+const psData=[
+  ['Instagram','接続済み · 12.4K',''],['Threads','要再認証 · 3.2K','w'],['TikTok','接続済み · 28.1K',''],
+  ['YouTube','接続済み · 8.7K',''],['X','レート制限 · 15.8K','e'],['note','接続済み · 4.1K',''],
+  ['メルカリ','評価 ★4.9','' ],['ヤフオク','評価 ★4.8',''],['ココナラ','プラチナ',''],
+];
+document.getElementById('psts').innerHTML=psData.map(p=>`<div class="pst ${p[2]}"><div class="t"><b>${p[0]}</b><span class="d"></span></div><small>${p[1]}</small></div>`).join('');
+
+// ============== AGENTS PAGE ==============
+const agents=[
+  ['CR','投稿生成 Agent','コンテンツ自動生成',97.2,142,'稼働中',''],
+  ['AN','競合分析 Agent','24時間マーケット監視',99.1,89,'稼働中',''],
+  ['PR','価格調整 Agent','動的プライシング',94.8,'+¥48K','稼働中',''],
+  ['SC','ショート動画企画','TikTok/Reels専用',91.5,'8.2K再生','稼働中',''],
+  ['OP','商品説明最適化','SEO & 心理訴求',96.3,'+12%CV','稼働中',''],
+  ['FL','炎上検知 Agent','24h監視',100,'0件','稼働中',''],
+  ['RE','コメント返信 Agent','DM・コメント自動応答',98.7,67,'稼働中',''],
+  ['IN','在庫監視 Agent','売切れ即検知',99.9,'148品','注意','mo'],
+  ['TR','トレンド収集 Agent','9媒体スキャン',95.4,'1.2K/h','稼働中',''],
+  ['AD','広告最適化 Agent','ROAS自動調整',93.2,'5.2x','稼働中',''],
+  ['SE','SEO監視 Agent','順位変動検知',98.1,'42語','稼働中',''],
+  ['AL','異常検知 Agent','アラート自動生成',99.2,5,'警告','al']
+];
+document.getElementById('agentsGrid').innerHTML=agents.map(a=>`
+  <div class="card">
+    <div style="display:flex;gap:12px;align-items:center">
+      <div class="av2" style="width:48px;height:48px;border-radius:12px;background:var(--grad);display:grid;place-items:center;font-weight:900;font-size:15px;box-shadow:0 0 18px var(--glow)">${a[0]}</div>
+      <div style="flex:1"><b style="color:#fff;font-size:13px">${a[1]}</b><div style="color:var(--mute3);font-size:10.5px">${a[2]}</div></div>
+      <div class="stat ${a[6]}" style="font-size:10px;color:${a[6]=='al'?'var(--red2)':a[6]=='mo'?'#ffae00':'var(--yel)'};display:flex;align-items:center;gap:5px;font-weight:700"><span class="d" style="width:7px;height:7px;border-radius:50%;background:${a[6]=='al'?'var(--red2)':a[6]=='mo'?'#ffae00':'var(--yel)'};box-shadow:0 0 8px;animation:pulse 1.6s infinite"></span>${a[5]}</div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">
+      <div style="padding:10px;background:#140303;border:1px solid var(--line);border-radius:8px"><div style="color:var(--mute2);font-size:9px;text-transform:uppercase">成功率</div><b style="color:var(--yel);font-size:16px">${a[3]}%</b></div>
+      <div style="padding:10px;background:#140303;border:1px solid var(--line);border-radius:8px"><div style="color:var(--mute2);font-size:9px;text-transform:uppercase">本日処理</div><b style="color:#fff;font-size:16px">${a[4]}</b></div>
+    </div>
+    <div style="margin-top:12px;max-height:80px;overflow-y:auto;font-size:10px;color:var(--mute);font-family:'JetBrains Mono',monospace;line-height:1.7">
+      <div>[14:31] タスク完了 · 処理時間 1.2s</div>
+      <div>[14:28] 新規ジョブ受信</div>
+      <div>[14:24] 自動最適化実行</div>
+    </div>
+  </div>
+`).join('');
+
+// ============== PUBLISH PAGE ==============
+const publishes=[
+  ['📸','Instagram','春のコーデ術5選 vol.3','78','予約済 · 20:00','#春コーデ #30代ファッション','48.2K','3.4K','1.8%','posts'],
+  ['🎬','TikTok','一人暮らし時短術 TOP5 #shorts','85','予約済 · 21:00','#時短 #一人暮らし','128K','12K','8.2%','views'],
+  ['𝕏','X','AI副業スレッド (8ポスト)','72','承認待 · 22:00','#AI副業 #ChatGPT','42K','2.1K','4.1%','reach'],
+  ['📝','note','ChatGPT×副業 完全攻略','92','下書き · 明日08:00','SEO最適化済','18K','820','6.1%','PV'],
+  ['📸','Instagram','Before/After メルカリ出品術','81','改善提案中','#メルカリ #副業','52K','4.1K','2.4%','reach'],
+  ['🎬','YT Shorts','60秒で分かるAI OS','88','予約済 · 23:00','#AI #SaaS','24K','1.8K','5.2%','views'],
+  ['🧵','Threads','AIに任せて寝てたら起きた話','74','予約済 · 明日09:00','#Threads','8.4K','624','3.8%','like'],
+  ['𝕏','X','個人が法人化する7ステップ','89','投稿済 · 12:00 ✓','#起業 #副業','156K','8.2K','5.4%','imp']
+];
+document.getElementById('publishGrid').innerHTML=publishes.map(p=>`
+  <div class="post">
+    <div class="th" style="background:linear-gradient(135deg,#${['ff1f3d','b3001b','ffd21a','ff4d5e','ffae00','7a0010'][Math.floor(Math.random()*6)]},#${['ffae00','ff1f3d','b3001b','ffd21a'][Math.floor(Math.random()*4)]})">
+      <div class="pf2">${p[0]} ${p[1]}</div>
+      <div class="score">AI ${p[2]}</div>
+    </div>
+    <div class="b">
+      <b>${p[3]}</b>
+      <div style="color:var(--mute3);font-size:9.5px;margin-top:4px">${p[4]} · ${p[5]}</div>
+      <div class="stats"><div><em>▲${p[6]}</em>${p[9]}</div><div><em>${p[7]}</em>eng</div><div><em>${p[8]}</em>ER</div></div>
+    </div>
+    <div class="ctrl"><button>編集</button><button>A/B</button><button class="p">承認</button></div>
+  </div>
+`).join('');
+
+// ============== LISTINGS PAGE ==============
+const lsts=[
+  ['🎧','ワイヤレスイヤホン Pro','メルカリ','¥3,480','1','2,841','342','12.0%','出品中','価格↑推奨'],
+  ['📘','副業AI完全ガイド','note','¥1,480','∞','8,420','1,240','14.7%','販売中','-'],
+  ['💻','Webデザイン制作代行','ココナラ','¥48,000','3','1,420','184','13.0%','受付中','タイトル改善'],
+  ['⌚','ヴィンテージ時計 SEIKO','ヤフオク','¥189,000','1','984','92','入札42','入札中','-'],
+  ['📱','SNS運用コンサル','ココナラ','¥128,000','2','2,140','312','14.6%','受付中','-'],
+  ['👕','ヴィンテージデニムジャケット','メルカリ','¥14,500','1','2,148','186','8.7%','出品中','複製推奨'],
+  ['👟','Nike Air Jordan 1 Retro','メルカリ','¥28,900','1','984','92','9.3%','出品中','価格↓推奨'],
+  ['💎','Rolex Submariner','ヤフオク','¥1,480,000','1','3,240','284','入札18','入札中','-'],
+  ['🎯','Instagram運用×AI','ココナラ','¥128,000','5','1,840','218','11.8%','TOP1%','-']
+];
+document.getElementById('lstTbl').innerHTML=lsts.map(l=>`<tr><td><div class="pf"><div class="ic">${l[0]}</div><b>${l[1]}</b></div></td><td>${l[2]}</td><td class="price" style="font-size:12px">${l[3]}</td><td>${l[4]}</td><td class="mono">${l[5]}</td><td class="mono">${l[6]}</td><td class="up">${l[7]}</td><td><span class="bdg ${l[8].includes('入札')?'r':'g'}">${l[8]}</span></td><td>${l[9]==='-'?'<span style="color:var(--mute3)">-</span>':`<span class="bdg b">${l[9]}</span>`}</td></tr>`).join('');
+
+// ============== ACCOUNTS PAGE ==============
+const accs=[
+  ['IG','Instagram','@genius.official','12,400 フォロワー','接続済み','g'],
+  ['TH','Threads','@genius.official','3,200 フォロワー','要再認証','b'],
+  ['TT','TikTok','@genius_ai','28,100 フォロワー','接続済み','g'],
+  ['YT','YouTube','@GeniusOS','8,700 登録','接続済み','g'],
+  ['X','X','@genius_os','15,800 フォロワー','レート制限','r'],
+  ['nt','note','genius_os','4,100 フォロワー','接続済み','g'],
+  ['ME','メルカリ','toshihiko_m','評価 ★4.9 (342)','接続済み','g'],
+  ['YH','ヤフオク','toshihiko_y','評価 ★4.8 (189)','接続済み','g'],
+  ['CC','ココナラ','Genius_Studio','プラチナランク','接続済み','g']
+];
+document.getElementById('accGrid').innerHTML=accs.map(a=>`
+  <div class="card">
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+      <div style="width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,#2a0808,#140303);border:1px solid var(--line);display:grid;place-items:center;color:var(--yel);font-weight:800;font-size:13px">${a[0]}</div>
+      <div style="flex:1"><b style="color:#fff;font-size:13px">${a[1]}</b><div style="color:var(--mute3);font-size:10.5px">${a[2]}</div></div>
+      <span class="bdg ${a[5]}">${a[4]}</span>
+    </div>
+    <div style="padding:10px;background:#140303;border:1px solid var(--line);border-radius:8px;font-size:11px;color:var(--mute)">${a[3]}</div>
+    <div style="display:flex;gap:6px;margin-top:12px">
+      <button class="btn sm gh" style="flex:1">設定</button>
+      <button class="btn sm" style="flex:1">同期</button>
+    </div>
+  </div>
+`).join('');
+
+// ============== CHARTS ==============
+Chart.defaults.color='#ff8691';
+Chart.defaults.font.family="'Inter','Noto Sans JP',sans-serif";
+Chart.defaults.borderColor='rgba(255,80,100,.1)';
+
+function grad(ctx,c1,c2){const g=ctx.createLinearGradient(0,0,0,300);g.addColorStop(0,c1);g.addColorStop(1,c2);return g}
+
+function sparkLine(id,data,color){
+  const c=document.getElementById(id);if(!c)return;
+  new Chart(c,{type:'line',data:{labels:data.map((_,i)=>i),datasets:[{data,borderColor:color,backgroundColor:ctx=>{const g=ctx.chart.ctx.createLinearGradient(0,0,0,40);g.addColorStop(0,color+'66');g.addColorStop(1,color+'00');return g},borderWidth:2,fill:true,tension:.4,pointRadius:0}]},options:{plugins:{legend:{display:false}},scales:{x:{display:false},y:{display:false}},maintainAspectRatio:false,responsive:true}});
+}
+sparkLine('sp1',[12,18,14,22,19,28,24,32,28,38,42,48],'#ff4d5e');
+sparkLine('sp2',[22,24,20,28,26,32,30,36,34,40,42,44],'#ffd21a');
+sparkLine('sp3',[8,12,10,18,22,26,28,30,34,36,38,42],'#ff4d5e');
+sparkLine('sp4',[32,28,34,30,38,42,38,46,42,50,48,54],'#ffd21a');
+sparkLine('sp5',[10,12,10,14,12,14,13,14,12,14,13,14],'#ff4d5e');
+
+// Revenue chart
+new Chart(document.getElementById('revChart'),{
+  type:'line',
+  data:{
+    labels:['月','火','水','木','金','土','日'],
+    datasets:[
+      {label:'SNS広告',data:[820,940,880,1120,1280,1480,1380],borderColor:'#ff1f3d',backgroundColor:ctx=>grad(ctx.chart.ctx,'rgba(255,31,61,.4)','rgba(255,31,61,0)'),fill:true,tension:.4,borderWidth:2.5,pointRadius:3,pointBackgroundColor:'#ff1f3d'},
+      {label:'物販',data:[520,680,640,820,920,1180,1120],borderColor:'#ffd21a',backgroundColor:ctx=>grad(ctx.chart.ctx,'rgba(255,210,26,.3)','rgba(255,210,26,0)'),fill:true,tension:.4,borderWidth:2.5,pointRadius:3,pointBackgroundColor:'#ffd21a'},
+      {label:'スキル販売',data:[280,320,380,420,480,560,640],borderColor:'#ff4d5e',backgroundColor:'transparent',tension:.4,borderWidth:2,pointRadius:2,borderDash:[4,4]}
+    ]
+  },
+  options:{plugins:{legend:{position:'top',labels:{boxWidth:10,font:{size:10}}}},scales:{y:{ticks:{callback:v=>'¥'+v+'K'},grid:{color:'rgba(255,80,100,.08)'}},x:{grid:{display:false}}},maintainAspectRatio:false,responsive:true}
+});
+
+// Donut
+new Chart(document.getElementById('donutChart'),{
+  type:'doughnut',
+  data:{labels:['メルカリ','ココナラ','note','ヤフオク','Instagram'],datasets:[{data:[29.6,22.0,18.2,16.8,13.4],backgroundColor:['#ff1f3d','#ffd21a','#ff4d5e','#ffae00','#b3001b'],borderColor:'#0a0000',borderWidth:3}]},
+  options:{cutout:'68%',plugins:{legend:{display:false}},maintainAspectRatio:false,responsive:true}
+});
+
+// Revenue bar
+new Chart(document.getElementById('revBarChart'),{
+  type:'bar',
+  data:{labels:['IG','TT','X','YT','TH','note','メル','ヤフ','ココ'],datasets:[
+    {label:'売上',data:[382,428,68,142,34,518,842,480,625],backgroundColor:'#ff1f3d',borderRadius:6},
+    {label:'利益',data:[343,342,54,102,28,466,631,312,500],backgroundColor:'#ffd21a',borderRadius:6}
+  ]},
+  options:{plugins:{legend:{position:'top',labels:{boxWidth:10,font:{size:10}}}},scales:{y:{ticks:{callback:v=>'¥'+v+'K'},grid:{color:'rgba(255,80,100,.08)'}},x:{grid:{display:false}}},maintainAspectRatio:false,responsive:true}
+});
+
+// Source chart
+new Chart(document.getElementById('sourceChart'),{
+  type:'polarArea',
+  data:{labels:['オーガニック','SNS','検索','広告','直接','紹介'],datasets:[{data:[42,28,18,8,3,1],backgroundColor:['rgba(255,31,61,.7)','rgba(255,210,26,.7)','rgba(255,77,94,.7)','rgba(255,174,0,.7)','rgba(179,0,27,.7)','rgba(122,0,16,.7)'],borderColor:'#0a0000',borderWidth:2}]},
+  options:{plugins:{legend:{position:'right',labels:{boxWidth:10,font:{size:10}}}},scales:{r:{ticks:{display:false},grid:{color:'rgba(255,80,100,.1)'}}},maintainAspectRatio:false,responsive:true}
+});
+
+// Follower chart
+new Chart(document.getElementById('followChart'),{
+  type:'line',
+  data:{labels:['10月','11月','12月','1月','2月','3月','4月'],datasets:[
+    {label:'TikTok',data:[8,12,14,18,22,25,28.1],borderColor:'#ff1f3d',tension:.4,borderWidth:2.5,pointRadius:3},
+    {label:'X',data:[6,7,9,11,12,14,15.8],borderColor:'#ffd21a',tension:.4,borderWidth:2.5,pointRadius:3},
+    {label:'Instagram',data:[5,6,7,9,10,11,12.4],borderColor:'#ff4d5e',tension:.4,borderWidth:2.5,pointRadius:3},
+    {label:'YouTube',data:[3,4,5,6,7,8,8.7],borderColor:'#ffae00',tension:.4,borderWidth:2.5,pointRadius:3},
+    {label:'note',data:[1,2,2,3,3,4,4.1],borderColor:'#b3001b',tension:.4,borderWidth:2.5,pointRadius:3},
+    {label:'Threads',data:[0,0,1,2,2,3,3.2],borderColor:'#7a0010',tension:.4,borderWidth:2.5,pointRadius:3}
+  ]},
+  options:{plugins:{legend:{position:'top',labels:{boxWidth:10,font:{size:9}}}},scales:{y:{ticks:{callback:v=>v+'K'},grid:{color:'rgba(255,80,100,.08)'}},x:{grid:{display:false}}},maintainAspectRatio:false,responsive:true}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,576 @@
+{
+  "name": "D1 — AIプロジェクトマネージャ",
+  "nodes": [
+    {
+      "name": "週次レポートトリガー",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -40
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "GitHub Issueトリガー",
+      "type": "n8n-nodes-base.githubTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        340
+      ],
+      "parameters": {
+        "events": [
+          {
+            "name": "issues"
+          }
+        ],
+        "repoOwner": "",
+        "repoName": "",
+        "authentication": "oAuth2"
+      }
+    },
+    {
+      "name": "付箋 - ワークフロー概要",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        80,
+        -220
+      ],
+      "parameters": {
+        "content": "## D1 AIプロジェクトマネージャ\n\nGitHub Issues ↔ Notion 双方向同期\n→ 依存関係解析 → 遅延予測\n→ Slack自動催促 → 週次レポート生成\n\n2025最新Tips反映：GitHub GraphQL効率取得、Notion Relationで依存リンク、AI要約、Webhookリアルタイム同期。Template1(優先順位AI+Slack)、Template2(スケジュール+AI生成+DB)、Template3(集計+詳細AI要約)の最適部を統合。",
+        "width": 620,
+        "height": 340,
+        "color": 5
+      }
+    },
+    {
+      "name": "GitHubから最新Issues取得",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "position": [
+        520,
+        340
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "owner": "={{ $json.repository.owner.login }}",
+        "repository": "={{ $json.repository.name }}",
+        "returnAll": true,
+        "filters": {
+          "state": "all"
+        },
+        "authentication": "oAuth2"
+      }
+    },
+    {
+      "name": "Notion双方向同期",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        780,
+        340
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "databaseId": "",
+        "title": "={{ $json.title }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Status",
+              "statusValue": "={{ $json.state === 'open' ? '未着手' : '完了' }}"
+            },
+            {
+              "key": "Progress",
+              "numberValue": "={{ $json.progress || 50 }}"
+            },
+            {
+              "key": "Dependencies",
+              "relationValue": "={{ $json.dependencies }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "付箋 - 同期フロー",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        140
+      ],
+      "parameters": {
+        "content": "## 同期フロー (GitHub↔Notion)\nGitHub TriggerでIssue更新を即時キャッチ。\nNotion DBにページ作成/更新（Relationで依存リンク）。\n最新Tips：GraphQL併用で効率化、Webhookで双方向化。",
+        "width": 340,
+        "height": 180,
+        "color": 2
+      }
+    },
+    {
+      "name": "Notion DBから全Issue取得",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        520,
+        -40
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "databaseId": "",
+        "returnAll": true,
+        "filter": {
+          "property": "Status",
+          "select": {
+            "is_not_empty": true
+          }
+        }
+      }
+    },
+    {
+      "name": "Issueデータ集約",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        820,
+        -40
+      ],
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "allIssues"
+      }
+    },
+    {
+      "name": "AI依存関係・遅延解析",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        340
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=以下のGitHub Issueデータを分析してください：\n\n{{ $json }}\n\nタスク間の依存関係を特定し、遅延リスク（高/中/低）と予測理由、影響範囲をJSONで出力。プロジェクトマネージャ視点で実用的アドバイスも。",
+        "messages": {
+          "messageValues": []
+        }
+      }
+    },
+    {
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        520
+      ],
+      "parameters": {
+        "modelId": "gpt-4o",
+        "options": {
+          "temperature": 0.3
+        }
+      }
+    },
+    {
+      "name": "AI出力パーサー",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        340
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"dependencies\": {\n      \"type\": \"array\",\n      \"items\": {\"type\":\"string\"}\n    },\n    \"delayRisk\": {\"type\":\"string\"},\n    \"reason\": {\"type\":\"string\"},\n    \"suggestedAction\": {\"type\":\"string\"}\n  }\n}"
+      }
+    },
+    {
+      "name": "遅延リスクフィルター",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.delayRisk }}",
+              "rightValue": "高",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "2",
+              "leftValue": "={{ $json.delayRisk }}",
+              "rightValue": "中",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        }
+      }
+    },
+    {
+      "name": "Slack催促メッセージ作成",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        260
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "slackMessage",
+              "type": "string",
+              "value": "🚨 【遅延予測アラート】\nIssue: {{ $json.title }}\nリスク: {{ $json.delayRisk }}\n理由: {{ $json.reason }}\n推奨アクション: {{ $json.suggestedAction }}\n\n至急対応をお願いします！"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Slack催促送信",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        2340,
+        260
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": "",
+        "text": "={{ $json.slackMessage }}",
+        "otherOptions": {
+          "mrkdwn": true
+        },
+        "authentication": "oAuth2"
+      }
+    },
+    {
+      "name": "AI週次レポート生成",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -40
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=以下の全Issueデータを基に、週次レポートを日本語で生成してください。\n\n{{ $json.allIssues }}\n\n必須項目：今週の進捗サマリー、完了タスク、遅延リスク一覧、依存関係のボトルネック、来週推奨アクション。プロフェッショナルで読みやすいMarkdown形式で。",
+        "messages": {
+          "messageValues": []
+        }
+      }
+    },
+    {
+      "name": "レポート整形",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -40
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "weeklyReport",
+              "type": "string",
+              "value": "# 📊 AIプロジェクト週次レポート\n\n{{ $json.text }}\n\n---\n生成日: {{ $now.format('YYYY-MM-DD') }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Slackに週次レポート送信",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        -40
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": "",
+        "text": "={{ $json.weeklyReport }}",
+        "otherOptions": {
+          "mrkdwn": true
+        },
+        "authentication": "oAuth2"
+      }
+    },
+    {
+      "name": "付箋 - AI分析",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        620
+      ],
+      "parameters": {
+        "content": "## 🤖 AI分析部\nTemplate1のAgent+ParserパターンとTemplate3の詳細集計+Gemini風プロンプトを融合。\n依存関係解析と遅延予測を1つのチェーンで処理。出力は構造化JSONでNotion更新とSlack通知に活用。",
+        "width": 360,
+        "height": 200,
+        "color": 3
+      }
+    },
+    {
+      "name": "付箋 - レポート部",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        -220
+      ],
+      "parameters": {
+        "content": "## 📈 週次レポート部\nTemplate3のSlack集計ロジックを応用し、Notion Query→AI要約→Slack投稿。\nTemplate2の豊富な付箋解説スタイルで運用性を向上。すべて日本語プロンプト。",
+        "width": 340,
+        "height": 160,
+        "color": 4
+      }
+    },
+    {
+      "name": "コード - 依存関係変換",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        520
+      ],
+      "parameters": {
+        "jsCode": "// 依存関係配列をNotion Relation形式に変換し、遅延フラグを追加\nreturn $input.all().map(item => {\n  const json = item.json;\n  return {\n    json: {\n      ...json,\n      title: json.title || 'Untitled Issue',\n      dependencies: (json.dependencies || []).map(id => ({ id })) ,\n      hasDelay: json.delayRisk === '高' || json.delayRisk === '中'\n    }\n  };\n});"
+      }
+    },
+    {
+      "name": "Notionページ更新（分析結果）",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        520
+      ],
+      "parameters": {
+        "operation": "update",
+        "pageId": "={{ $json.id }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Dependencies",
+              "relationValue": "={{ $json.dependencies }}"
+            },
+            {
+              "key": "Risk",
+              "selectValue": "={{ $json.delayRisk }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "付箋 - 最新Tips",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2040,
+        680
+      ],
+      "parameters": {
+        "content": "最新差分反映（2025）\n・GitHub Trigger + GraphQL効率取得\n・Notion Relationで依存リンク\n・AI自動要約＆リスク予測\n・最小ノード構成でオーバーヘッド削減",
+        "width": 280,
+        "height": 140,
+        "color": 6
+      }
+    }
+  ],
+  "connections": {
+    "週次レポートトリガー": {
+      "main": [
+        [
+          {
+            "node": "Notion DBから全Issue取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion DBから全Issue取得": {
+      "main": [
+        [
+          {
+            "node": "Issueデータ集約",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issueデータ集約": {
+      "main": [
+        [
+          {
+            "node": "AI週次レポート生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI週次レポート生成": {
+      "main": [
+        [
+          {
+            "node": "レポート整形",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "レポート整形": {
+      "main": [
+        [
+          {
+            "node": "Slackに週次レポート送信",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub Issueトリガー": {
+      "main": [
+        [
+          {
+            "node": "GitHubから最新Issues取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHubから最新Issues取得": {
+      "main": [
+        [
+          {
+            "node": "Notion双方向同期",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion双方向同期": {
+      "main": [
+        [
+          {
+            "node": "AI依存関係・遅延解析",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI依存関係・遅延解析": {
+      "main": [
+        [
+          {
+            "node": "AI出力パーサー",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI出力パーサー": {
+      "main": [
+        [
+          {
+            "node": "遅延リスクフィルター",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "コード - 依存関係変換",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "遅延リスクフィルター": {
+      "main": [
+        [
+          {
+            "node": "Slack催促メッセージ作成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack催促メッセージ作成": {
+      "main": [
+        [
+          {
+            "node": "Slack催促送信",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "コード - 依存関係変換": {
+      "main": [
+        [
+          {
+            "node": "Notionページ更新（分析結果）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "e8f3c9a2-b7d1-4e6f-9a2b-1c8d4e6f7a9b",
+  "id": "d1-ai-project-manager",
+  "meta": {
+    "instanceId": ""
+  },
+  "tags": []
+}

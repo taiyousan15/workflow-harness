@@ -1,0 +1,641 @@
+{
+  "name": "G1 — AI秘書 LINE統合アシスタント",
+  "nodes": [
+    {
+      "name": "LINE Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        260
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "line-ai-secretary",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "name": "受信メッセージ解析",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        260
+      ],
+      "parameters": {
+        "jsCode": "// LINE Messaging APIのイベントからテキストとユーザーIDを抽出\n// 日本語対応\nconst events = $input.first().json.events || [];\nif (events.length === 0) return [{}];\nconst event = events[0];\nreturn [{\n  json: {\n    text: event.message?.text || '',\n    userId: event.source?.userId || '',\n    replyToken: event.replyToken || '',\n    timestamp: event.timestamp\n  }\n}];"
+      }
+    },
+    {
+      "name": "AI 意図分類 (GPT-4o)",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        760,
+        260
+      ],
+      "parameters": {
+        "operation": "chat",
+        "model": "gpt-4o",
+        "prompt": "あなたは優秀な日本語AI秘書です。ユーザーの自然言語メッセージを分析し、以下のJSON形式で正確に出力してください。\n\n出力形式: {\"intent\":\"予定登録|タスク追加|リサーチ|連絡代行|その他\",\"summary\":\"簡潔なタイトル\",\"startTime\":\"ISO日時またはnull\",\"endTime\":\"ISO日時またはnull\",\"description\":\"詳細\",\"taskContent\":\"タスク内容またはnull\",\"researchQuery\":\"検索クエリまたはnull\"}\n\nメッセージ: {{$json[\"text\"]}}\n現在の日時: {{new Date().toLocaleString('ja-JP')}}",
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 800
+        }
+      }
+    },
+    {
+      "name": "意図 Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        260
+      ],
+      "parameters": {
+        "mode": "expression",
+        "value": "={{$json.intent}}",
+        "rules": {
+          "rules": [
+            {
+              "operation": "equals",
+              "value1": "予定登録"
+            },
+            {
+              "operation": "equals",
+              "value1": "タスク追加"
+            },
+            {
+              "operation": "equals",
+              "value1": "リサーチ"
+            },
+            {
+              "operation": "equals",
+              "value1": "連絡代行"
+            }
+          ]
+        },
+        "fallbackOutput": 4,
+        "outputNames": [
+          "予定登録",
+          "タスク追加",
+          "リサーチ",
+          "連絡代行",
+          "その他"
+        ]
+      }
+    },
+    {
+      "name": "予定登録 詳細整形",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        40
+      ],
+      "parameters": {
+        "jsCode": "// GPT-4o出力をGoogle Calendar用に変換（日本語対応）\nconst data = $input.first().json;\nconst now = new Date();\nconst start = data.startTime ? new Date(data.startTime) : new Date(now.getTime() + 3600000);\nconst end = data.endTime ? new Date(data.endTime) : new Date(start.getTime() + 3600000);\n\nreturn [{\n  json: {\n    summary: data.summary || '新しい予定',\n    description: data.description || '',\n    start: start.toISOString(),\n    end: end.toISOString(),\n    userId: $json.userId,\n    replyToken: $json.replyToken\n  }\n}];"
+      }
+    },
+    {
+      "name": "Google Calendar 予定登録",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        40
+      ],
+      "parameters": {
+        "operation": "create",
+        "calendar": "primary",
+        "summary": "={{$json.summary}}",
+        "description": "={{$json.description}}",
+        "start": "={{$json.start}}",
+        "end": "={{$json.end}}",
+        "options": {
+          "timeZone": "Asia/Tokyo"
+        }
+      }
+    },
+    {
+      "name": "タスク追加 整形",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        180
+      ],
+      "parameters": {
+        "jsCode": "// Notion用にタスク情報を整形\nreturn [{\n  json: {\n    title: $json.summary || '新しいタスク',\n    content: $json.taskContent || $json.description || '',\n    status: '未着手',\n    userId: $json.userId,\n    replyToken: $json.replyToken\n  }\n}];"
+      }
+    },
+    {
+      "name": "Notion タスク追加",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        180
+      ],
+      "parameters": {
+        "operation": "create",
+        "resource": "page",
+        "parent": "={{ {\"type\":\"database_id\",\"database_id\":\"YOUR_NOTION_TASK_DB_ID\"} }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Name",
+              "type": "title",
+              "title": "={{$json.title}}"
+            },
+            {
+              "key": "Status",
+              "type": "status",
+              "status": "未着手"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "リサーチ AI応答生成",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        340
+      ],
+      "parameters": {
+        "operation": "chat",
+        "model": "gpt-4o",
+        "prompt": "ユーザーのクエリ「{{$json.summary}}」に対して、正確で役立つ情報を日本語で簡潔に回答してください。必要に応じて最新情報を考慮。\n\n元のメッセージ: {{$json.text}}",
+        "options": {
+          "temperature": 0.7
+        }
+      }
+    },
+    {
+      "name": "連絡代行 メッセージ作成",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// 連絡代行の内容を整形（SlackまたはLINE経由を想定）\nreturn [{\n  json: {\n    message: `【連絡代行】\\n件名: ${$json.summary}\\n内容: ${$json.description || $json.text}\\n\\n送信元: AI秘書`,\n    userId: $json.userId,\n    replyToken: $json.replyToken\n  }\n}];"
+      }
+    },
+    {
+      "name": "Slack 連絡代行送信",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        500
+      ],
+      "parameters": {
+        "operation": "post",
+        "channel": "#general",
+        "text": "={{$json.message}}",
+        "options": {}
+      }
+    },
+    {
+      "name": "共通 返信メッセージ作成",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        260
+      ],
+      "parameters": {
+        "jsCode": "// 各ブランチからの結果を統合し、LINE返信用メッセージを作成（日本語）\nlet text = '✅ 処理が完了しました。';\nconst intent = $node[\"意図 Switch\"].json.intent || 'その他';\n\nif (intent === '予定登録') text = `✅ 予定を登録しました：${$input.first().json.summary || ''}`;\nif (intent === 'タスク追加') text = `✅ Notionにタスクを追加しました：${$input.first().json.title || ''}`;\nif (intent === 'リサーチ') text = $input.first().json.choices?.[0]?.message?.content || '調査結果をお送りします。';\n\nreturn [{ json: { replyText: text, replyToken: $json.replyToken || $input.first().json.replyToken } }];"
+      }
+    },
+    {
+      "name": "LINE 返信送信",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [
+        2180,
+        260
+      ],
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.line.me/v2/bot/message/reply",
+        "jsonParameters": true,
+        "options": {},
+        "headerParametersJson": "[{\"name\":\"Content-Type\",\"value\":\"application/json\"},{\"name\":\"Authorization\",\"value\":\"Bearer {{ $env.LINE_CHANNEL_ACCESS_TOKEN }}\"}]",
+        "bodyParametersJson": "={{ {\n  \"replyToken\": $json.replyToken,\n  \"messages\": [{\n    \"type\": \"text\",\n    \"text\": $json.replyText\n  }]\n} }}"
+      }
+    },
+    {
+      "name": "朝ブリーフ スケジュール",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        780
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "cronExpression": "0 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "夜ブリーフ スケジュール",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        940
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "cronExpression": "0 20 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "今日の予定＆タスク取得",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 2,
+      "position": [
+        520,
+        780
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "calendar": "primary",
+        "options": {
+          "timeMin": "={{ $now.startOf('day').toISOString() }}",
+          "timeMax": "={{ $now.plus({ days: 1 }).endOf('day').toISOString() }}",
+          "timeZone": "Asia/Tokyo"
+        }
+      }
+    },
+    {
+      "name": "AI 朝夜ブリーフ生成",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        800,
+        860
+      ],
+      "parameters": {
+        "operation": "chat",
+        "model": "gpt-4o",
+        "prompt": "あなたはAI秘書です。以下の今日の予定とNotionタスクを基に、ユーザーにわかりやすい「朝のブリーフ」または「夜の振り返り」を日本語で作成してください。\n\n予定データ: {{JSON.stringify($input.all())}}\n\n自然で役立つトーンで、箇点リストを含めてください。",
+        "options": {}
+      }
+    },
+    {
+      "name": "LINE ブリーフ通知",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        860
+      ],
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "jsonParameters": true,
+        "headerParametersJson": "[{\"name\":\"Content-Type\",\"value\":\"application/json\"},{\"name\":\"Authorization\",\"value\":\"Bearer {{ $env.LINE_CHANNEL_ACCESS_TOKEN }}\"}]",
+        "bodyParametersJson": "={{ {\n  \"to\": \"{{ $env.LINE_USER_ID }}\",\n  \"messages\": [{\n    \"type\": \"text\",\n    \"text\": $json.choices[0].message.content\n  }]\n} }}"
+      }
+    },
+    {
+      "name": "エラー処理 IF",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        760,
+        1120
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.error !== undefined }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "エラー通知",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        1200
+      ],
+      "parameters": {
+        "operation": "post",
+        "channel": "#error-alerts",
+        "text": ":rotating_light: AI秘書ワークフローでエラーが発生しました\n{{JSON.stringify($json)}}",
+        "options": {}
+      }
+    },
+    {
+      "name": "概要",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        20
+      ],
+      "parameters": {
+        "content": "## G1 AI秘書 LINE統合アシスタント\n\n・LINE自然言語 → GPT-4o意図分類\n・予定登録（Google Calendar）\n・タスク追加（Notion）\n・リサーチ／連絡代行\n・朝8時／夜20時ブリーフ配信\n・全処理日本語対応",
+        "width": 380,
+        "height": 160,
+        "color": 5
+      }
+    },
+    {
+      "name": "Step 1: 受信・AI解析",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        20
+      ],
+      "parameters": {
+        "content": "Webhook → 解析 → GPT-4o\n意図分類（予定登録/タスク/リサーチなど）",
+        "width": 320,
+        "height": 120,
+        "color": 2
+      }
+    },
+    {
+      "name": "Step 2: アクション分岐",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        -60
+      ],
+      "parameters": {
+        "content": "Switchで4分岐\n最新のAI Agent的処理をCode＋OpenAIで実現",
+        "width": 340,
+        "height": 100,
+        "color": 4
+      }
+    },
+    {
+      "name": "Step 3: 朝夜ブリーフ",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        640
+      ],
+      "parameters": {
+        "content": "スケジュールトリガー（8:00 / 20:00）\nGoogle Calendar取得 → GPT-4o要約 → LINE通知",
+        "width": 420,
+        "height": 110,
+        "color": 3
+      }
+    }
+  ],
+  "connections": {
+    "LINE Webhook": {
+      "main": [
+        [
+          {
+            "node": "受信メッセージ解析",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "受信メッセージ解析": {
+      "main": [
+        [
+          {
+            "node": "AI 意図分類 (GPT-4o)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 意図分類 (GPT-4o)": {
+      "main": [
+        [
+          {
+            "node": "意図 Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "意図 Switch": {
+      "main": [
+        [
+          {
+            "node": "予定登録 詳細整形",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "タスク追加 整形",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "リサーチ AI応答生成",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "連絡代行 メッセージ作成",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "共通 返信メッセージ作成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "予定登録 詳細整形": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar 予定登録",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar 予定登録": {
+      "main": [
+        [
+          {
+            "node": "共通 返信メッセージ作成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "タスク追加 整形": {
+      "main": [
+        [
+          {
+            "node": "Notion タスク追加",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion タスク追加": {
+      "main": [
+        [
+          {
+            "node": "共通 返信メッセージ作成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "リサーチ AI応答生成": {
+      "main": [
+        [
+          {
+            "node": "共通 返信メッセージ作成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "連絡代行 メッセージ作成": {
+      "main": [
+        [
+          {
+            "node": "Slack 連絡代行送信",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack 連絡代行送信": {
+      "main": [
+        [
+          {
+            "node": "共通 返信メッセージ作成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "共通 返信メッセージ作成": {
+      "main": [
+        [
+          {
+            "node": "LINE 返信送信",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "朝ブリーフ スケジュール": {
+      "main": [
+        [
+          {
+            "node": "今日の予定＆タスク取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "夜ブリーフ スケジュール": {
+      "main": [
+        [
+          {
+            "node": "今日の予定＆タスク取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "今日の予定＆タスク取得": {
+      "main": [
+        [
+          {
+            "node": "AI 朝夜ブリーフ生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 朝夜ブリーフ生成": {
+      "main": [
+        [
+          {
+            "node": "LINE ブリーフ通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "エラー処理 IF": {
+      "main": [
+        [
+          {
+            "node": "エラー通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "id": "g1-ai-secretary-line",
+  "meta": {
+    "instanceId": "ai-secretary-v1"
+  }
+}

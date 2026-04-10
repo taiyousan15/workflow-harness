@@ -1,0 +1,27 @@
+{
+  "lang": "ja",
+  "categories": {
+    "ai_automation": [
+      "n8n", "ワークフロー自動化", "AI自動化", "Grok", "Claude", "ChatGPT業務",
+      "RPA", "エージェント", "生成AI"
+    ],
+    "short_video": [
+      "ショート動画", "リール", "TikTok", "YouTubeショート", "バズ動画",
+      "動画自動生成", "AI動画"
+    ],
+    "business_ops": [
+      "業務効率化", "Notion活用", "Slack自動化", "議事録AI", "タスク管理"
+    ],
+    "price_arbitrage": [
+      "為替", "ドル円", "裁定", "せどり", "価格比較", "Amazon価格"
+    ],
+    "chatbot": [
+      "チャットボット", "RAG", "LINE Bot", "カスタマーサポートAI", "音声AI"
+    ]
+  },
+  "min_engagement": {
+    "like_count": 10,
+    "retweet_count": 3
+  },
+  "fetch_interval_hours": 2
+}

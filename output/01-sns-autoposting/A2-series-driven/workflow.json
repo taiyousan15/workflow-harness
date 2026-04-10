@@ -1,0 +1,561 @@
+{
+  "name": "A2 — SNS統合投稿 シリーズ連載型",
+  "nodes": [
+    {
+      "name": "ワークフロー概要",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        60
+      ],
+      "parameters": {
+        "content": "# A2 SNS統合投稿 シリーズ連載型\nNotion DBのエピソードを毎日1件消化し、IG/TikTok/YTへ時差投稿\n日本語キャプション自動生成 + Notionステータス自動更新 (2024最新版)",
+        "width": 860,
+        "height": 140,
+        "color": 5
+      }
+    },
+    {
+      "name": "毎日9時トリガー",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [
+        280,
+        260
+      ],
+      "parameters": {
+        "cronExpression": "0 9 * * *",
+        "timezone": "Asia/Tokyo"
+      }
+    },
+    {
+      "name": "STEP1: Notionから次のエピソード取得",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        100
+      ],
+      "parameters": {
+        "content": "Notion API v1\nフィルタ: Status=未投稿\nソート: Episode番号昇順\nLimit: 1",
+        "width": 340,
+        "height": 100,
+        "color": 3
+      }
+    },
+    {
+      "name": "Notion: エピソード検索",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        640,
+        260
+      ],
+      "parameters": {
+        "operation": "databaseQuery",
+        "databaseId": "",
+        "options": {
+          "filterJson": "{\"and\":[{\"property\":\"Status\",\"status\":{\"equals\":\"未投稿\"}}]}",
+          "sortsJson": "[{\"property\":\"Episode\",\"direction\":\"ascending\"}]",
+          "limit": 1
+        }
+      }
+    },
+    {
+      "name": "IF: エピソード存在確認",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        960,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "value1": "={{ $json.results.length > 0 }}",
+              "operation": "equal",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "終了: 本日分なし",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        980,
+        460
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "name": "SplitOut: 最初のエピソード",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        240
+      ],
+      "parameters": {
+        "fieldToSplitOut": "results",
+        "options": {}
+      }
+    },
+    {
+      "name": "STEP2: コンテンツ正規化＆AIキャプション",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        80
+      ],
+      "parameters": {
+        "content": "NotionのRich Textブロック取得\nOpenAIで日本語向け魅力的なキャプション＋ハッシュタグ自動生成\nシリーズ連載向けの統一トーン適用",
+        "width": 420,
+        "height": 120,
+        "color": 4
+      }
+    },
+    {
+      "name": "Set: フィールド正規化",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        1620,
+        260
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "values": {
+          "string": [
+            {
+              "name": "episodeTitle",
+              "value": "={{ $json.properties.Name.title[0].plain_text }}"
+            },
+            {
+              "name": "episodeId",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "mediaUrl",
+              "value": "={{ $json.properties.Video.files[0].file.url }}"
+            },
+            {
+              "name": "rawContent",
+              "value": "={{ $json.properties.Description.rich_text[0].plain_text }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "OpenAI: 日本語キャプション生成",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        260
+      ],
+      "parameters": {
+        "operation": "chat",
+        "model": "gpt-4o-mini",
+        "prompt": "あなたは人気の日本語シリーズコンテンツクリエイターです。\n以下のエピソード情報を基に、Instagram/TikTok/YouTube Shorts向けの魅力的な投稿キャプションを1つ作成してください。\n\nタイトル: {{ $json.episodeTitle }}\n内容概要: {{ $json.rawContent }}\n\n要件:\n- 冒頭にシリーズ名や連載番号を入れる\n- 若者向けの親しみやすい口語体\n- 関連ハッシュタグ5個以内（日本語・英語ミックス可）\n- 呼びかけ（いいね・コメント・保存）を入れる\n- 全体を200文字以内に収める",
+        "options": {
+          "maxTokens": 300,
+          "temperature": 0.7
+        }
+      }
+    },
+    {
+      "name": "Set: 最終投稿データ統合",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        2340,
+        260
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "values": {
+          "string": [
+            {
+              "name": "caption",
+              "value": "={{ $json.choices[0].message.content }}"
+            },
+            {
+              "name": "fullCaption",
+              "value": "={{ $json.episodeTitle + '\\n\\n' + $json.choices[0].message.content }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "STEP3: 時差SNS投稿 (IG → TikTok → YT)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2720,
+        60
+      ],
+      "parameters": {
+        "content": "Instagram Graph APIでReels投稿\n90秒待機後に公開\nTikTok/YTはBuffer互換APIまたは各プラットフォーム公式APIを使用\nレート制限を考慮した順次実行",
+        "width": 520,
+        "height": 140,
+        "color": 2
+      }
+    },
+    {
+      "name": "IG: コンテナ作成",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2760,
+        260
+      ],
+      "parameters": {
+        "url": "https://graph.facebook.com/v20.0/{{ $env.IG_USER_ID }}/media",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\n  \"video_url\": \"{{ $json.mediaUrl }}\",\n  \"caption\": \"{{ $json.fullCaption }}\",\n  \"media_type\": \"REELS\",\n  \"access_token\": \"{{ $credentials.accessToken }}\"\n}"
+      }
+    },
+    {
+      "name": "待機: 90秒 (IG処理待ち)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        260
+      ],
+      "parameters": {
+        "amount": 90,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "IG: Reel公開",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3480,
+        240
+      ],
+      "parameters": {
+        "url": "https://graph.facebook.com/v20.0/{{ $env.IG_USER_ID }}/media_publish",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\n  \"creation_id\": \"{{ $json.id }}\",\n  \"access_token\": \"{{ $credentials.accessToken }}\"\n}"
+      }
+    },
+    {
+      "name": "TikTok: 投稿実行",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3840,
+        260
+      ],
+      "parameters": {
+        "url": "https://open-api.tiktok.com/post/video/",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {
+          "timeout": 15000
+        },
+        "bodyParametersJson": "{\n  \"video_url\": \"{{ $json.mediaUrl }}\",\n  \"description\": \"{{ $json.fullCaption }}\",\n  \"access_token\": \"{{ $credentials.tiktokToken }}\"\n}"
+      }
+    },
+    {
+      "name": "待機: 3時間 (時差調整)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        4200,
+        260
+      ],
+      "parameters": {
+        "amount": 3,
+        "unit": "hours"
+      }
+    },
+    {
+      "name": "YouTube: ショート投稿",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4560,
+        260
+      ],
+      "parameters": {
+        "url": "https://www.googleapis.com/upload/youtube/v3/videos?part=snippet,status",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\n  \"snippet\": {\n    \"title\": \"{{ $json.episodeTitle }}\",\n    \"description\": \"{{ $json.fullCaption }}\"\n  },\n  \"status\": {\n    \"privacyStatus\": \"public\"\n  }\n}",
+        "headerParametersJson": "{\n  \"Authorization\": \"Bearer {{ $credentials.youtubeToken }}\"\n}"
+      }
+    },
+    {
+      "name": "STEP4: Notion更新＆完了",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4920,
+        80
+      ],
+      "parameters": {
+        "content": "全プラットフォーム投稿完了後\nNotionのStatusを「投稿済」に変更\n投稿日時・各プラットフォームURLを記録",
+        "width": 380,
+        "height": 100,
+        "color": 6
+      }
+    },
+    {
+      "name": "Notion: 投稿済み更新",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        4960,
+        260
+      ],
+      "parameters": {
+        "operation": "update",
+        "pageId": "={{ $json.episodeId }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "name": "Status",
+              "type": "status",
+              "value": "投稿済"
+            },
+            {
+              "name": "Posted Date",
+              "type": "date",
+              "value": "={{ new Date().toISOString() }}"
+            },
+            {
+              "name": "IG Post URL",
+              "type": "url",
+              "value": "https://www.instagram.com/reel/{{ $json.ig_media_id }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "完了ログ",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        5340,
+        260
+      ],
+      "parameters": {
+        "mode": "manual",
+        "values": {
+          "string": [
+            {
+              "name": "status",
+              "value": "success"
+            },
+            {
+              "name": "message",
+              "value": "={{ \"エピソード「\" + $json.episodeTitle + \"」を全SNSに投稿完了しました。\" }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "毎日9時トリガー": {
+      "main": [
+        [
+          {
+            "node": "Notion: エピソード検索",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion: エピソード検索": {
+      "main": [
+        [
+          {
+            "node": "IF: エピソード存在確認",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: エピソード存在確認": {
+      "main": [
+        [
+          {
+            "node": "SplitOut: 最初のエピソード",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "終了: 本日分なし",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitOut: 最初のエピソード": {
+      "main": [
+        [
+          {
+            "node": "Set: フィールド正規化",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: フィールド正規化": {
+      "main": [
+        [
+          {
+            "node": "OpenAI: 日本語キャプション生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI: 日本語キャプション生成": {
+      "main": [
+        [
+          {
+            "node": "Set: 最終投稿データ統合",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set: 最終投稿データ統合": {
+      "main": [
+        [
+          {
+            "node": "IG: コンテナ作成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: コンテナ作成": {
+      "main": [
+        [
+          {
+            "node": "待機: 90秒 (IG処理待ち)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "待機: 90秒 (IG処理待ち)": {
+      "main": [
+        [
+          {
+            "node": "IG: Reel公開",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG: Reel公開": {
+      "main": [
+        [
+          {
+            "node": "TikTok: 投稿実行",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok: 投稿実行": {
+      "main": [
+        [
+          {
+            "node": "待機: 3時間 (時差調整)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "待機: 3時間 (時差調整)": {
+      "main": [
+        [
+          {
+            "node": "YouTube: ショート投稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube: ショート投稿": {
+      "main": [
+        [
+          {
+            "node": "Notion: 投稿済み更新",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion: 投稿済み更新": {
+      "main": [
+        [
+          {
+            "node": "完了ログ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a2-sns-series-2024-v1",
+  "id": "a2-sns-series-workflow",
+  "meta": {
+    "instanceId": "new"
+  }
+}

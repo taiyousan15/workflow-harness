@@ -1,0 +1,372 @@
+{
+  "name": "C2 — 議事録自動化",
+  "nodes": [
+    {
+      "name": "録画準備Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        260
+      ],
+      "parameters": {
+        "path": "zoom-recording-ready",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "name": "ワークフロー設定",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        480,
+        260
+      ],
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "meetingTitle",
+              "value": "={{ $json.payload?.object?.topic || '議事録-' + $now.format('YYYY-MM-DD') }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "録画ダウンロード",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        720,
+        260
+      ],
+      "parameters": {
+        "url": "={{ $json.recording_url || $json.payload?.object?.recording_files?.[0]?.download_url }}",
+        "method": "GET",
+        "responseFormat": "file",
+        "options": {
+          "outputPropertyName": "data"
+        }
+      }
+    },
+    {
+      "name": "Whisper文字起こし (v3)",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        960,
+        260
+      ],
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "binaryPropertyName": "data",
+        "options": {
+          "language": "ja",
+          "model": "whisper-1"
+        }
+      }
+    },
+    {
+      "name": "文字起こし準備",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        260
+      ],
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "transcript",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "name": "meetingTitle",
+              "value": "={{ $('ワークフロー設定').item.json.meetingTitle }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "GPT-4o 要約・ToDo抽出",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        260
+      ],
+      "parameters": {
+        "resource": "chat",
+        "operation": "create",
+        "modelId": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "あなたは会議議事録の専門家です。与えられた日本語の文字起こしから、簡潔な要約と具体的なToDo（担当者・期限があれば含む）を抽出してください。出力は必ず以下のJSON形式のみで返してください。\n{\n  \"summary\": \"要約文\",\n  \"todos\": [\"ToDo1\", \"ToDo2\"]\n}"
+            },
+            {
+              "role": "user",
+              "content": "={{ \"会議タイトル: \" + $json.meetingTitle + \"\\n\\n文字起こし:\\n\" + $json.transcript }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "出力解析",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const content = $input.first().json.choices?.[0]?.message?.content || $input.first().json.text || '';\nlet parsed;\ntry {\n  parsed = JSON.parse(content);\n} catch (e) {\n  parsed = {\n    summary: content,\n    todos: []\n  };\n}\nreturn [{ json: parsed }];"
+      }
+    },
+    {
+      "name": "Notionに保存",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        100
+      ],
+      "parameters": {
+        "operation": "createPage",
+        "pageId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "title": "={{ $json.summary ? $json.summary.substring(0, 40) : $('文字起こし準備').item.json.meetingTitle }}",
+        "blocksUi": {
+          "blockValues": [
+            {
+              "type": "heading_1",
+              "textContent": "議事録要約"
+            },
+            {
+              "type": "paragraph",
+              "textContent": "={{ $json.summary }}"
+            },
+            {
+              "type": "heading_2",
+              "textContent": "ToDo"
+            },
+            {
+              "type": "bulleted_list",
+              "textContent": "={{ $json.todos && $json.todos.length > 0 ? $json.todos.join('\\n• ') : 'なし' }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Google Calendar登録",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        300
+      ],
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "operation": "create",
+        "summary": "={{ '議事録: ' + $('文字起こし準備').item.json.meetingTitle }}",
+        "description": "={{ '要約:\\n' + $json.summary + '\\n\\nToDo:\\n' + ($json.todos ? $json.todos.join('\\n') : 'なし') }}",
+        "start": "={{ $now.toISOString() }}",
+        "end": "={{ new Date(Date.now() + 3600000).toISOString() }}",
+        "options": {}
+      }
+    },
+    {
+      "name": "Slack通知",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        500
+      ],
+      "parameters": {
+        "channel": "#議事録",
+        "text": "新しい議事録が作成されました。\nタイトル: {{ $('文字起こし準備').item.json.meetingTitle }}\n要約: {{ $json.summary ? $json.summary.substring(0, 80) + '...' : '' }}\nNotionページとカレンダーを確認してください。",
+        "options": {}
+      }
+    },
+    {
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        20
+      ],
+      "parameters": {
+        "width": 1100,
+        "height": 160,
+        "content": "## C2 — 議事録自動化\nZoom/Meet録画 → Whisper (最新v3相当・日本語高精度) → GPT-4o要約＆ToDo抽出 → Notion保存 → Google Calendar登録 → Slack通知\n\n最新差分情報に基づきHTTP/APIコールでWhisper連携、Flash Attention並みの高速処理を想定した構成。",
+        "color": 5
+      }
+    },
+    {
+      "name": "Sticky Note1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        640
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 220,
+        "content": "## 1. トリガー部\nWebhookでZoom/Meetの録画完了イベントを受信。\n録画ファイルをバイナリでダウンロードし、OpenAI Whisper (ja指定)で高精度文字起こし。\nInsanely Fast Whisperの考え方をAPIで実現。",
+        "color": 3
+      }
+    },
+    {
+      "name": "Sticky Note2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        820,
+        640
+      ],
+      "parameters": {
+        "width": 580,
+        "height": 220,
+        "content": "## 2. AI処理部\n文字起こしをGPT-4oに渡し、構造化JSONで要約とToDoを抽出。\nプロンプトは日本語最適化。AssemblyAIテンプレートの構造化アプローチをWhisper＋GPT-4oに置き換え。",
+        "color": 4
+      }
+    },
+    {
+      "name": "Sticky Note3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        640
+      ],
+      "parameters": {
+        "width": 680,
+        "height": 220,
+        "content": "## 3. 保存・通知部\nNotionに詳細ページ作成（見出し＋ToDoリスト）。\nGoogle Calendarにイベント登録（要約を説明文に）。\nSlackへ通知（Notionリンク相当の情報）。\nテンプレート2のNotion連携とテンプレート1のアクション処理を統合。",
+        "color": 2
+      }
+    }
+  ],
+  "connections": {
+    "録画準備Webhook": {
+      "main": [
+        [
+          {
+            "node": "ワークフロー設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ワークフロー設定": {
+      "main": [
+        [
+          {
+            "node": "録画ダウンロード",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "録画ダウンロード": {
+      "main": [
+        [
+          {
+            "node": "Whisper文字起こし (v3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Whisper文字起こし (v3)": {
+      "main": [
+        [
+          {
+            "node": "文字起こし準備",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "文字起こし準備": {
+      "main": [
+        [
+          {
+            "node": "GPT-4o 要約・ToDo抽出",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GPT-4o 要約・ToDo抽出": {
+      "main": [
+        [
+          {
+            "node": "出力解析",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "出力解析": {
+      "main": [
+        [
+          {
+            "node": "Notionに保存",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Google Calendar登録",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "4f8e2a1b-9c3d-4e5f-8a7b-2c1d9e6f4a3b",
+  "id": "c2-gijiroku-jidoka",
+  "meta": {
+    "instanceId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "tags": []
+}

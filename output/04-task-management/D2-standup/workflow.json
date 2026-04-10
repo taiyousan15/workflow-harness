@@ -1,0 +1,373 @@
+{
+  "name": "D2 — 日次スタンドアップ自動化",
+  "nodes": [
+    {
+      "name": "朝9時トリガー",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        120
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "設定",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        460,
+        120
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1b2c3d4",
+              "name": "githubOwner",
+              "type": "string",
+              "value": "your-org"
+            },
+            {
+              "id": "e5f6g7h8",
+              "name": "githubRepo",
+              "type": "string",
+              "value": "your-project"
+            },
+            {
+              "id": "i9j0k1l2",
+              "name": "calendarId",
+              "type": "string",
+              "value": "primary"
+            },
+            {
+              "id": "m3n4o5p6",
+              "name": "slackChannelId",
+              "type": "string",
+              "value": "CXXXXXXXXXX"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "日付範囲計算",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst today = now.toISOString().split('T')[0];\nconst yesterdayDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);\nconst yesterday = yesterdayDate.toISOString().split('T')[0];\nconst yesterdayIso = yesterdayDate.toISOString();\nconst unixYesterday = Math.floor(yesterdayDate.getTime() / 1000);\n\nreturn [{\n  json: {\n    today,\n    yesterday,\n    yesterdayIso,\n    unixYesterday\n  }\n}];"
+      }
+    },
+    {
+      "name": "GitHubコミット取得",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 2,
+      "position": [
+        940,
+        -20
+      ],
+      "parameters": {
+        "resource": "commit",
+        "operation": "getAll",
+        "owner": "={{ $json.githubOwner }}",
+        "repository": "={{ $json.githubRepo }}",
+        "returnAll": true,
+        "additionalFields": {
+          "since": "={{ $('日付範囲計算').item.json.yesterdayIso }}"
+        }
+      }
+    },
+    {
+      "name": "Googleカレンダー取得",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [
+        940,
+        160
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "getAll",
+        "calendar": "={{ $json.calendarId }}",
+        "returnAll": true,
+        "additionalFields": {
+          "timeMin": "={{ $('日付範囲計算').item.json.yesterdayIso }}",
+          "timeMax": "={{ $('日付範囲計算').item.json.today }}T23:59:59Z"
+        }
+      }
+    },
+    {
+      "name": "Slack活動取得",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        940,
+        340
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "channelId": "={{ $json.slackChannelId }}",
+        "returnAll": true,
+        "additionalFields": {
+          "oldest": "={{ $('日付範囲計算').item.json.unixYesterday }}"
+        }
+      }
+    },
+    {
+      "name": "活動データ統合",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        160
+      ],
+      "parameters": {
+        "mode": "append",
+        "options": {}
+      }
+    },
+    {
+      "name": "活動データ整形",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const commits = $input.all(0).map(i => i.json);\nconst events = $input.all(1).map(i => i.json);\nconst messages = $input.all(2).map(i => i.json);\nconst dateInfo = $('日付範囲計算').item.json;\n\nreturn [{\n  json: {\n    yesterday: dateInfo.yesterday,\n    today: dateInfo.today,\n    gitCommits: commits.slice(0, 15),\n    calendarEvents: events,\n    slackMessages: messages.slice(0, 10),\n    rawDataSummary: `Git: ${commits.length} commits | Calendar: ${events.length} events | Slack: ${messages.length} messages`\n  }\n}];"
+      }
+    },
+    {
+      "name": "AIスタンドアップ生成",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        1720,
+        160
+      ],
+      "parameters": {
+        "operation": "chat",
+        "model": "gpt-4o-mini",
+        "prompt": "あなたはチームのスクラムマスターです。与えられた昨日のGitHubコミット、カレンダー予定、Slack活動を分析し、自然な日本語で以下の形式の「日次スタンドアップ」を作成してください。\n\n昨日: {{ $json.yesterday }}\n\nGitHub活動:\n{{ JSON.stringify($json.gitCommits, null, 2) }}\n\nカレンダー:\n{{ JSON.stringify($json.calendarEvents, null, 2) }}\n\nSlack活動:\n{{ JSON.stringify($json.slackMessages, null, 2) }}\n\n出力形式（これだけを出力）:\n\n**昨日やったこと**\n• ...\n\n**今日やること**\n• ...\n\n**ブロッカー**\n• なし（または具体的に記載）",
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 800
+        }
+      }
+    },
+    {
+      "name": "Slackへ投稿",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        160
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": "={{ $('設定').item.json.slackChannelId }}",
+        "text": "=🚀 *日次スタンドアップ* ({{ $json[\"yesterday\"] }})\n\n{{ $json.text || $json.choices[0].message.content }}",
+        "otherOptions": {
+          "username": "スタンドアップAI",
+          "iconEmoji": ":robot_face:"
+        }
+      }
+    },
+    {
+      "name": "説明ノート1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        320
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 520,
+        "height": 180,
+        "content": "## トリガー＆設定\n毎朝9:00に自動起動。設定ノードでGitHubリポジトリ、カレンダーID、Slackチャンネルを定義。日付範囲計算ノードで昨日・今日の日付を算出して後続ノードに渡します。"
+      }
+    },
+    {
+      "name": "説明ノート2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        520
+      ],
+      "parameters": {
+        "color": 5,
+        "width": 520,
+        "height": 200,
+        "content": "## データ収集\n・GitHubコミット取得（n8n GitHubノード）\n・Googleカレンダー取得（昨日〜今日のイベント）\n・Slack活動取得（昨日以降のメッセージ）\n\n3系統のデータを並列で取得し、Mergeノードで統合します。"
+      }
+    },
+    {
+      "name": "説明ノート3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        320
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 680,
+        "height": 240,
+        "content": "## AI要約＆投稿\nCodeノードでデータを整形した後、OpenAI（GPT-4o-mini）に自然言語プロンプトを送信。「昨日やったこと」「今日やること」「ブロッカー」の形式で日本語スタンドアップを自動生成。\n\n最後にSlackへ見やすい形式で投稿します。"
+      }
+    },
+    {
+      "name": "説明ノート4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        620
+      ],
+      "parameters": {
+        "color": 2,
+        "width": 920,
+        "height": 220,
+        "content": "## ワークフロー概要（最新トレンド対応）\n\n最新のn8nベストプラクティスに基づき、GitHubコミット履歴を自動取得→OpenAIで要約→「昨日/今日/ブロッカー」形式でSlack投稿。\n\n• 毎日9時実行（cron相当）\n• AIエージェント的プロンプトで自然な日本語生成\n• メンテナンス容易な設計\n\n必要に応じてCredential（GitHub, Google, Slack, OpenAI）を設定してください。"
+      }
+    }
+  ],
+  "connections": {
+    "朝9時トリガー": {
+      "main": [
+        [
+          {
+            "node": "設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "設定": {
+      "main": [
+        [
+          {
+            "node": "日付範囲計算",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "日付範囲計算": {
+      "main": [
+        [
+          {
+            "node": "GitHubコミット取得",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Googleカレンダー取得",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack活動取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHubコミット取得": {
+      "main": [
+        [
+          {
+            "node": "活動データ統合",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Googleカレンダー取得": {
+      "main": [
+        [
+          {
+            "node": "活動データ統合",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Slack活動取得": {
+      "main": [
+        [
+          {
+            "node": "活動データ統合",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "活動データ統合": {
+      "main": [
+        [
+          {
+            "node": "活動データ整形",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "活動データ整形": {
+      "main": [
+        [
+          {
+            "node": "AIスタンドアップ生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AIスタンドアップ生成": {
+      "main": [
+        [
+          {
+            "node": "Slackへ投稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1a2b3c4d-5e6f-7g8h-9i0j-k1l2m3n4o5p6",
+  "id": "d2-daily-standup-automation",
+  "meta": {
+    "instanceId": "dev"
+  },
+  "tags": []
+}

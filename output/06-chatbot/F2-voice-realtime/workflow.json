@@ -1,0 +1,337 @@
+{
+  "name": "F2 — 音声対話リアルタイムbot",
+  "nodes": [
+    {
+      "name": "音声入力 Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        260
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice-realtime",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "ワークフロー説明",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        20
+      ],
+      "parameters": {
+        "content": "## F2 音声対話リアルタイムbot\n\n電話/マイク入力 → Whisperリアルタイム文字起こし → 予約対応AI応答 → VOICEVOX日本語TTS\n\n低遅延<800msを目指し、OpenAI Realtime API(2024 beta)の考え方を参考に設計。n8n 1.0+対応。会話メモリで対話を維持し、予約受付に特化。",
+        "width": 460,
+        "height": 180,
+        "color": 5
+      }
+    },
+    {
+      "name": "Whisper リアルタイム文字起こし",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        520,
+        260
+      ],
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {
+          "language": "ja"
+        }
+      }
+    },
+    {
+      "name": "入力テキスト設定",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        780,
+        260
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "userMessage",
+              "type": "string",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "name": "sessionId",
+              "type": "string",
+              "value": "={{ $json.sessionId || $headers[\"x-real-ip\"] || \"default\" }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "会話メモリ",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1,
+      "position": [
+        780,
+        480
+      ],
+      "parameters": {
+        "sessionKey": "sessionId",
+        "sessionIdType": "customKey",
+        "contextWindowLength": "20"
+      }
+    },
+    {
+      "name": "GPT-4o モデル",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        260
+      ],
+      "parameters": {
+        "model": "gpt-4o",
+        "options": {
+          "temperature": 0.3
+        }
+      }
+    },
+    {
+      "name": "予約対応AIエージェント",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        260
+      ],
+      "parameters": {
+        "options": {
+          "systemMessage": "あなたは低遅延で丁寧に応答する日本語予約受付AIです。レストラン・クリニック等の予約を正確に扱い、日時・人数・内容を確認しながら自然な会話で確定させてください。現在の日時は{{ $now }}です。簡潔に、800ms以内のレスポンスを意識。"
+        }
+      }
+    },
+    {
+      "name": "AI応答抽出",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        260
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "responseText",
+              "type": "string",
+              "value": "={{ $json.output || $json.text }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "VOICEVOX 音声クエリ",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1900,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:50021/audio_query",
+        "responseFormat": "json",
+        "options": {},
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "text",
+              "value": "={{ $json.responseText }}"
+            },
+            {
+              "name": "speaker",
+              "value": "1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "VOICEVOX 音声合成",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2160,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:50021/synthesis",
+        "responseFormat": "file",
+        "dataType": "binary",
+        "binaryPropertyName": "audio",
+        "options": {
+          "bodyContentType": "json"
+        },
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "speaker",
+              "value": "1"
+            }
+          ]
+        },
+        "body": "={{ $json }}"
+      }
+    },
+    {
+      "name": "音声応答送信",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        2460,
+        260
+      ],
+      "parameters": {
+        "options": {
+          "responsePropertyName": "audio",
+          "responseMode": "onReceived"
+        }
+      }
+    },
+    {
+      "name": "遅延最適化メモ",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        420
+      ],
+      "parameters": {
+        "content": "低遅延Tips:\n・Whisperはstream:true推奨\n・VOICEVOXはローカルサーバー使用\n・OpenAI Realtime API(WebSocket)への移行を検討\n・予約データは別途NotionやAirtable保存推奨",
+        "width": 340,
+        "height": 160,
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "音声入力 Webhook": {
+      "main": [
+        [
+          {
+            "node": "Whisper リアルタイム文字起こし",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Whisper リアルタイム文字起こし": {
+      "main": [
+        [
+          {
+            "node": "入力テキスト設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "入力テキスト設定": {
+      "main": [
+        [
+          {
+            "node": "予約対応AIエージェント",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "会話メモリ": {
+      "main": [
+        [
+          {
+            "node": "予約対応AIエージェント",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GPT-4o モデル": {
+      "main": [
+        [
+          {
+            "node": "予約対応AIエージェント",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "予約対応AIエージェント": {
+      "main": [
+        [
+          {
+            "node": "AI応答抽出",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI応答抽出": {
+      "main": [
+        [
+          {
+            "node": "VOICEVOX 音声クエリ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VOICEVOX 音声クエリ": {
+      "main": [
+        [
+          {
+            "node": "VOICEVOX 音声合成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VOICEVOX 音声合成": {
+      "main": [
+        [
+          {
+            "node": "音声応答送信",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "id": "f2-voice-dialogue-bot",
+  "meta": {
+    "instanceId": "instance-voice-bot-001"
+  },
+  "pinData": {}
+}

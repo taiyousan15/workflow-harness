@@ -1,0 +1,27 @@
+# 環境変数（API キー・DB パスワード）
+.env
+
+# n8nテンプレキャッシュ（大容量、各自 clone）
+templates-cache/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 動画出力（大容量）
+*.mp4
+*.wav
+*.mp3
+
+# ログ
+*.log
+
+# IDE
+.vscode/
+.idea/

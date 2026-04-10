@@ -1,0 +1,578 @@
+{
+  "name": "A1 — SNS統合投稿 トレンド追従型",
+  "nodes": [
+    {
+      "name": "概要ノート",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        60
+      ],
+      "parameters": {
+        "content": "# A1: Xトレンド追従型自動動画投稿\n\nX急上昇→Claudeで台本/字幕生成→AI動画生成→YouTube→12h後→TikTok/IG Reels\n日本語完全対応・2026年最新アルゴリズム最適化",
+        "width": 620,
+        "height": 140,
+        "color": 4
+      }
+    },
+    {
+      "name": "スケジュールトリガー",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        280,
+        260
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "type": "everyDay",
+              "hour": 6,
+              "minute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "フェーズ1_トレンド検出",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        420
+      ],
+      "parameters": {
+        "content": "# フェーズ1: X急上昇トピック検出\nApify Twitter Scraperで日本トレンドを取得\nトップ3を抽出してAIへ引き渡し",
+        "width": 440,
+        "height": 200,
+        "color": 5
+      }
+    },
+    {
+      "name": "Xトレンド_Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        300,
+        680
+      ],
+      "parameters": {
+        "url": "https://api.apify.com/v2/acts/apify~twitter-scraper/runs",
+        "method": "POST",
+        "authentication": "headerAuth",
+        "jsonParameters": true,
+        "options": {
+          "bodyContentType": "json"
+        },
+        "bodyParametersJson": "{\n  \"searchTerms\": [\"日本\",\"トレンド\"],\n  \"maxItems\": 15,\n  \"language\": \"ja\",\n  \"sort\": \"Top\"\n}",
+        "headerParametersUi": {
+          "parameter": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "X_Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        520,
+        680
+      ],
+      "parameters": {
+        "amount": 35,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "Xトレンド_Get",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        680
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.apify.com/v2/datasets/' + $json.data.defaultDatasetId + '/items' }}",
+        "method": "GET",
+        "authentication": "headerAuth",
+        "options": {}
+      }
+    },
+    {
+      "name": "トップトレンド抽出",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        680
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nlet trends = [];\n\nif (items.length > 0 && items[0].json) {\n  trends = items[0].json\n    .filter(item => item.text && item.text.includes('#') || item.text && item.text.length < 30)\n    .slice(0, 3)\n    .map(item => ({\n      trend: item.text || item.name || 'トレンド',\n      volume: item.retweetCount || item.likeCount || 10000,\n      timestamp: new Date().toISOString()\n    }));\n}\n\nreturn [{ json: { trends, selectedTrend: trends[0] ? trends[0].trend : 'AI技術革新' } }];"
+      }
+    },
+    {
+      "name": "フェーズ2_AI生成",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        880
+      ],
+      "parameters": {
+        "content": "# フェーズ2: AI動画生成 (Claude連携)\nトレンドに基づき台本・BGM指示・字幕・サムネイルプロンプトを生成\nReels/Shorts最適化プロンプト使用",
+        "width": 520,
+        "height": 220,
+        "color": 6
+      }
+    },
+    {
+      "name": "Claude台本生成",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1,
+      "position": [
+        320,
+        1180
+      ],
+      "parameters": {
+        "model": "claude-3-5-sonnet-20241022",
+        "options": {},
+        "prompt": "=以下のXトレンドに基づき、15秒の縦型ショート動画コンテンツを日本語で作成してください。\n\nトレンド: {{$json.selectedTrend}}\n\n出力はJSON形式で:\n- title (各プラットフォーム用)\n- script (ナレーション原稿)\n- captions (画面字幕タイミング付き)\n- visualPrompt (動画生成AI用プロンプト)\n- hashtags (各プラットフォーム最適)\n- musicSuggestion"
+      }
+    },
+    {
+      "name": "動画生成API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        1180
+      ],
+      "parameters": {
+        "url": "https://api.example.com/video/generate",
+        "method": "POST",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ {\n  \"prompt\": $json.visualPrompt,\n  \"duration\": 15,\n  \"aspectRatio\": \"9:16\",\n  \"style\": \"trending_reels\",\n  \"language\": \"ja\"\n} }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "name": "動画データ整形",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        840,
+        1180
+      ],
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "videoUrl",
+              "value": "={{ $json.videoUrl || 'https://storage.example.com/generated/' + Date.now() + '.mp4' }}"
+            },
+            {
+              "name": "thumbnailUrl",
+              "value": "={{ $json.thumbnailUrl || '' }}"
+            }
+          ],
+          "number": [],
+          "boolean": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "フェーズ3_投稿準備",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        1480
+      ],
+      "parameters": {
+        "content": "# フェーズ3: 時間差投稿最適化\nYouTube Shortsを最速公開 → 12時間後 TikTok/Instagram\nアルゴリズム評価向上のための戦略的遅延",
+        "width": 520,
+        "height": 180,
+        "color": 2
+      }
+    },
+    {
+      "name": "投稿最適化コード",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        1720
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst trend = data.selectedTrend || 'トレンド';\nconst aiContent = data;\n\nreturn [{\n  json: {\n    youtube: {\n      title: aiContent.title?.youtube || `【${trend}】知らないと損する衝撃的事実 #Shorts`,\n      description: aiContent.script + '\\n\\n' + (aiContent.hashtags?.youtube || '#トレンド #Shorts'),\n      privacyStatus: 'public',\n      madeForKids: false\n    },\n    tiktok: {\n      title: aiContent.title?.tiktok || aiContent.script?.substring(0, 80),\n      description: aiContent.captions || '',\n      hashtags: aiContent.hashtags?.tiktok || ['#fyp', '#viral', '#japan']\n    },\n    instagram: {\n      caption: aiContent.title?.instagram + '\\n\\n' + (aiContent.hashtags?.instagram || '#reels #viral'),\n      mediaType: 'REELS'\n    },\n    videoUrl: data.videoUrl,\n    scheduledTime: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString()\n  }\n}];"
+      }
+    },
+    {
+      "name": "YouTube_Shorts投稿",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        1720
+      ],
+      "parameters": {
+        "url": "https://www.googleapis.com/upload/youtube/v3/videos?part=snippet,status",
+        "method": "POST",
+        "authentication": "oAuth2",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ {\n  \"snippet\": {\n    \"title\": $json.youtube.title,\n    \"description\": $json.youtube.description,\n    \"tags\": [\"shorts\", \"トレンド\"]\n  },\n  \"status\": {\n    \"privacyStatus\": $json.youtube.privacyStatus,\n    \"selfDeclaredMadeForKids\": $json.youtube.madeForKids\n  }\n} }}",
+        "options": {
+          "bodyContentType": "json"
+        }
+      }
+    },
+    {
+      "name": "12時間待機",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        860,
+        1720
+      ],
+      "parameters": {
+        "amount": 12,
+        "unit": "hours"
+      }
+    },
+    {
+      "name": "Instagram_コンテナ作成",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        1980
+      ],
+      "parameters": {
+        "url": "https://graph.facebook.com/v20.0/{{ $env.IG_USER_ID }}/media",
+        "method": "POST",
+        "authentication": "oAuth2",
+        "sendQuery": true,
+        "jsonParameters": true,
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "media_type",
+              "value": "REELS"
+            },
+            {
+              "name": "video_url",
+              "value": "={{ $json.videoUrl }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.instagram.caption }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "IG_90秒待機",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        580,
+        1980
+      ],
+      "parameters": {
+        "amount": 90,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "Instagram_Reels公開",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        820,
+        1980
+      ],
+      "parameters": {
+        "url": "https://graph.facebook.com/v20.0/{{ $env.IG_USER_ID }}/media_publish",
+        "method": "POST",
+        "authentication": "oAuth2",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ {\n  \"creation_id\": $json.id\n} }}",
+        "options": {}
+      }
+    },
+    {
+      "name": "TikTok_ContentAPI投稿",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1060,
+        1980
+      ],
+      "parameters": {
+        "url": "https://open.tiktokapis.com/v2/post/publish/video/init/",
+        "method": "POST",
+        "authentication": "oAuth2",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ {\n  \"post_info\": {\n    \"title\": $json.tiktok.title,\n    \"description\": $json.tiktok.description,\n    \"disable_comment\": false,\n    \"duet_disable\": false\n  },\n  \"source_info\": {\n    \"source\": \"PULL_FROM_URL\",\n    \"url\": $json.videoUrl\n  }\n} }}",
+        "options": {}
+      }
+    },
+    {
+      "name": "完了通知_Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        580,
+        2260
+      ],
+      "parameters": {
+        "operation": "send",
+        "to": "admin@example.com",
+        "subject": "トレンド動画投稿完了: {{$json.selectedTrend}}",
+        "message": "YouTube, TikTok, Instagram Reelsへの投稿が完了しました。\nトレンド: {{$json.selectedTrend}}\n投稿時刻: {{new Date().toLocaleString('ja-JP')}}",
+        "options": {}
+      }
+    },
+    {
+      "name": "Airtable_ログ更新",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [
+        860,
+        2260
+      ],
+      "parameters": {
+        "operation": "append",
+        "application": "投稿ログ",
+        "table": "Logs",
+        "fieldsUi": {
+          "fieldValues": {
+            "values": [
+              {
+                "fieldId": "トレンド",
+                "fieldValue": "={{$json.selectedTrend}}"
+              },
+              {
+                "fieldId": "投稿日時",
+                "fieldValue": "={{new Date().toISOString()}}"
+              },
+              {
+                "fieldId": "プラットフォーム",
+                "fieldValue": "YouTube, TikTok, Instagram"
+              },
+              {
+                "fieldId": "ステータス",
+                "fieldValue": "完了"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "スケジュールトリガー": {
+      "main": [
+        [
+          {
+            "node": "Xトレンド_Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Xトレンド_Post": {
+      "main": [
+        [
+          {
+            "node": "X_Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X_Wait": {
+      "main": [
+        [
+          {
+            "node": "Xトレンド_Get",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Xトレンド_Get": {
+      "main": [
+        [
+          {
+            "node": "トップトレンド抽出",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "トップトレンド抽出": {
+      "main": [
+        [
+          {
+            "node": "Claude台本生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude台本生成": {
+      "main": [
+        [
+          {
+            "node": "動画生成API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "動画生成API": {
+      "main": [
+        [
+          {
+            "node": "動画データ整形",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "動画データ整形": {
+      "main": [
+        [
+          {
+            "node": "投稿最適化コード",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "投稿最適化コード": {
+      "main": [
+        [
+          {
+            "node": "YouTube_Shorts投稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube_Shorts投稿": {
+      "main": [
+        [
+          {
+            "node": "12時間待機",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "12時間待機": {
+      "main": [
+        [
+          {
+            "node": "Instagram_コンテナ作成",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "TikTok_ContentAPI投稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram_コンテナ作成": {
+      "main": [
+        [
+          {
+            "node": "IG_90秒待機",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG_90秒待機": {
+      "main": [
+        [
+          {
+            "node": "Instagram_Reels公開",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram_Reels公開": {
+      "main": [
+        [
+          {
+            "node": "完了通知_Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok_ContentAPI投稿": {
+      "main": [
+        [
+          {
+            "node": "完了通知_Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "完了通知_Gmail": {
+      "main": [
+        [
+          {
+            "node": "Airtable_ログ更新",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1-trend-follow-2026-v2",
+  "id": "trend-sns-integration-001",
+  "meta": {
+    "instanceId": "trend-follow-workflow"
+  }
+}

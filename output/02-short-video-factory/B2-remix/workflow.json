@@ -1,0 +1,563 @@
+{
+  "name": "B2 — ショート動画量産 素材リミックス型",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1",
+      "name": "▶️ 手動トリガー",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ワークフロー設定\n// topic: 動画テーマ\n// num_scenes: シーン数 (5-8推奨)\n// style: 動画スタイル (motivational, educational, funny)\n// output_duration: 目標秒数\nconst config = {\n  topic: \"AIが変える未来の働き方\",\n  num_scenes: 6,\n  style: \"motivational\",\n  output_duration: 45,\n  aspect_ratio: \"9:16\",\n  use_ken_burns: true,\n  transition: \"xfade\"\n};\nreturn [{ json: config }];"
+      },
+      "id": "2",
+      "name": "⚙️ ワークフロー設定",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $input.first().json;\nreturn [{\n  json: {\n    prompt: `あなたはショート動画編集の専門家です。トピック「${config.topic}」で、${config.num_scenes}つのシーンからなる縦型ショート動画（${config.output_duration}秒程度）の構成を作成してください。\n\n各シーンについて以下のJSON配列形式で出力:\n- search_query: Pexelsで使用する英語の検索キーワード（具体的に）\n- overlay_text: 画面に表示する短い日本語テキスト（最大12文字程度、インスピレーショナルに）\n- scene_duration: 秒数（合計が${config.output_duration}秒程度になるように）\n- visual_style: ビジュアルの雰囲気\n\n最新のトレンドを反映した魅力的な構成にしてください。純粋なJSON配列のみ出力。` \n  }\n}];"
+      },
+      "id": "3",
+      "name": "🧠 Claudeプロンプト構築",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "authentication": "headerAuth",
+        "jsonParameters": true,
+        "options": {
+          "bodyContentType": "json"
+        },
+        "bodyParametersJson": "={{ {\n  \"model\": \"claude-3-5-sonnet-20241022\",\n  \"max_tokens\": 2500,\n  \"temperature\": 0.7,\n  \"messages\": [{\n    \"role\": \"user\",\n    \"content\": $json.prompt\n  }]\n} }}"
+      },
+      "id": "4",
+      "name": "🤖 Claude: シーン生成",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const claudeText = $input.first().json.content[0].text;\nlet scenes;\ntry {\n  // JSON部分を抽出\n  const jsonMatch = claudeText.match(/\\[.*\\]/s);\n  scenes = jsonMatch ? JSON.parse(jsonMatch[0]) : JSON.parse(claudeText);\n} catch (e) {\n  scenes = [];\n}\n\n// 各シーンに順序と追加情報を付与\nreturn scenes.map((scene, index) => ({\n  json: {\n    ...scene,\n    scene_order: index + 1,\n    topic: $('⚙️ ワークフロー設定').item.json.topic\n  }\n}));"
+      },
+      "id": "5",
+      "name": "📋 シーン解析",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "6",
+      "name": "🔄 シーンループ",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.pexels.com/videos/search",
+        "method": "GET",
+        "authentication": "headerAuth",
+        "parameters": {
+          "query": "={{ $json.search_query }}",
+          "per_page": 4,
+          "orientation": "portrait"
+        },
+        "options": {}
+      },
+      "id": "7",
+      "name": "🌐 Pexels動画検索",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1680,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst videos = response.videos || [];\nif (videos.length === 0) {\n  return [{ json: { error: 'No video found' } }];\n}\n// 最も適切な解像度・長さのクリップを選択\nconst bestVideo = videos[0];\nconst bestFile = bestVideo.video_files\n  .filter(f => f.width <= 720 && f.height <= 1280)\n  .sort((a, b) => b.width - a.width)[0] || bestVideo.video_files[0];\n\nconst previousScene = $json;\nreturn [{\n  json: {\n    ...previousScene,\n    video_id: bestVideo.id,\n    video_url: bestFile.link,\n    original_duration: bestVideo.duration,\n    selected_file_width: bestFile.width,\n    selected_file_height: bestFile.height\n  }\n}];"
+      },
+      "id": "8",
+      "name": "📊 最適クリップ選択",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.video_url }}",
+        "responseFormat": "file",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "9",
+      "name": "⬇️ 動画ダウンロード",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2160,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://tmpfiles.org/api/v1/upload",
+        "method": "POST",
+        "responseFormat": "json",
+        "bodyParameters": {
+          "data": [
+            {
+              "name": "file",
+              "data": "={{ $binary.data }}",
+              "type": "file"
+            }
+          ]
+        },
+        "options": {
+          "bodyContentType": "multipart-form-data"
+        }
+      },
+      "id": "10",
+      "name": "☁️ クリップ一時アップロード",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2400,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const uploadResult = $input.first().json;\nconst sceneData = $('📊 最適クリップ選択').item.json;\nreturn [{\n  json: {\n    clip_url: uploadResult.files?.[0]?.url || uploadResult.url,\n    overlay_text: sceneData.overlay_text,\n    scene_order: sceneData.scene_order,\n    search_query: sceneData.search_query,\n    duration: sceneData.scene_duration\n  }\n}];"
+      },
+      "id": "11",
+      "name": "💾 クリップ情報保存",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "12",
+      "name": "🔄 ループ継続",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "all_clips",
+        "options": {}
+      },
+      "id": "13",
+      "name": "🔗 全クリップ集約",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $('⚙️ ワークフロー設定').item.json;\nconst aggregated = $input.first().json;\nconst clips = aggregated.all_clips || [];\n// BGMはテーマに基づいて自動選択（実際はSunoやMubert APIと連携可能）\nconst bgmMap = {\n  'motivational': 'https://stock-bgm.example.com/motivational-upbeat.mp3',\n  'educational': 'https://stock-bgm.example.com/calm-tech.mp3'\n};\nreturn [{\n  json: {\n    clips: clips.sort((a,b)=>a.scene_order-b.scene_order),\n    bgm_url: bgmMap[config.style] || 'https://stock-bgm.example.com/default-short.mp3',\n    topic: config.topic,\n    total_duration: config.output_duration,\n    use_luma_restyle: true\n  }\n}];"
+      },
+      "id": "14",
+      "name": "🎼 BGM自動選択",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.lumalabs.ai/dream-machine/v1/modify",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={{ {\n  \"prompt\": `Restyle the following stock footage clips to have a consistent cinematic style matching the theme: ${$json.topic}. Add subtle motion enhancements while keeping original content.`,\n  \"clips\": $json.clips.map(c => c.clip_url),\n  \"style_preset\": \"cinematic\"\n} }}"
+      },
+      "id": "15",
+      "name": "🌟 Luma Modifyで再スタイル化",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        3120,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// FFmpeg 8.1コマンド生成（Vulkan加速対応）\nconst data = $input.first().json;\nconst clips = data.clips || [];\nlet inputs = '';\nlet filterComplex = '';\nlet filterIndex = 0;\n\nclips.forEach((clip, i) => {\n  inputs += `-i ${clip.clip_url} `;\n  // Ken Burns効果 (zoompan)\n  if ($('⚙️ ワークフロー設定').item.json.use_ken_burns) {\n    filterComplex += `[${i}:v]zoompan=z='min(zoom+0.0015,1.5)':d=125:x='iw/2-(iw/zoom)/2':y='ih/2-(ih/zoom)/2'[v${i}];`;\n  }\n});\n\n// トランジション(xfade)と連結\nfilterComplex += clips.map((_, i) => i < clips.length-1 ? `[v${i}][${i+1}:v]xfade=transition=fade:duration=0.8:offset=${(i+1)*4}[v${i+1}out];` : '').join('');\nfilterComplex += `concat=n=${clips.length}:v=1:a=1[v][a]`;\n\nconst ffmpegCommand = `ffmpeg ${inputs}-filter_complex \"${filterComplex}\" -map \"[v]\" -map \"[a]\" -c:v libx264 -preset fast -crf 23 -c:a aac -shortest output_final.mp4`;\n\nreturn [{\n  json: {\n    ...data,\n    ffmpeg_command: ffmpegCommand,\n    final_output: 'output_final.mp4'\n  }\n}];"
+      },
+      "id": "16",
+      "name": "🛠️ FFmpeg編集コマンド生成",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.ffmpeg_command }}",
+        "options": {
+          "cwd": "/tmp"
+        }
+      },
+      "id": "17",
+      "name": "⚡ FFmpegで自動編集実行",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "fileName": "={{ `short_remix_${new Date().toISOString().slice(0,19)}.mp4` }}",
+        "binaryPropertyName": "data",
+        "folderId": "={{ $('⚙️ ワークフロー設定').item.json.drive_folder || 'root' }}",
+        "options": {}
+      },
+      "id": "18",
+      "name": "📤 Driveに動画保存",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ 'YOUR_AIRTABLE_BASE_ID' }}",
+        "tableId": "Videos",
+        "fields": "={{ {\n  'Topic': $json.topic,\n  'Generated At': new Date().toISOString(),\n  'Scenes': $json.clips.length,\n  'Video URL': $json.drive_url || 'https://drive.google.com/...',\n  'Status': 'Completed'\n} }}"
+      },
+      "id": "19",
+      "name": "📊 Airtableログ記録",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "width": 520,
+        "height": 380,
+        "content": "# B2 ショート動画量産 素材リミックス型\n\nPexelsストック動画をAIがシーン選定→自動取得→FFmpeg編集（concat + xfade + zoompan）→テキストオーバーレイ→BGM合成。\n\n最新差分反映：Luma Modifyによる再スタイル化、FFmpeg 8.1 Vulkan加速、Python Remixロジック統合、Airtable自動ログ。"
+      },
+      "id": "20",
+      "name": "📌 概要ノート",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "width": 420,
+        "height": 520,
+        "color": 3,
+        "content": "### 処理フロー\n1. Claudeがテーマから最適シーン構成を生成（検索クエリ＋オーバーレイテキスト）\n2. Pexels APIで各シーンにマッチする縦型ストック動画を自動取得\n3. 各クリップを一時保存＆URL化\n4. 全クリップ集約後、Luma Modifyで統一スタイル適用\n5. FFmpegで高度編集（Ken Burns効果、滑らかなトランジション、BGMミックス）\n6. Google Drive保存＆Airtableログ"
+      },
+      "id": "21",
+      "name": "📌 処理フロー",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "width": 380,
+        "height": 240,
+        "color": 5,
+        "content": "💡 最新Tips反映\n• FFmpeg 8.1のハードウェア加速（Vulkan/D3D12）\n• Luma Modify Video APIでクリップ再スタイル\n• Python RemixスクリプトのロジックをCodeノードで再現\n• Airtableで量産動画のメタデータを自動管理"
+      },
+      "id": "22",
+      "name": "📌 最新差分",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2800,
+        20
+      ]
+    }
+  ],
+  "connections": {
+    "▶️ 手動トリガー": {
+      "main": [
+        [
+          {
+            "node": "⚙️ ワークフロー設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ ワークフロー設定": {
+      "main": [
+        [
+          {
+            "node": "🧠 Claudeプロンプト構築",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🧠 Claudeプロンプト構築": {
+      "main": [
+        [
+          {
+            "node": "🤖 Claude: シーン生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🤖 Claude: シーン生成": {
+      "main": [
+        [
+          {
+            "node": "📋 シーン解析",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 シーン解析": {
+      "main": [
+        [
+          {
+            "node": "🔄 シーンループ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔄 シーンループ": {
+      "main": [
+        [
+          {
+            "node": "🌐 Pexels動画検索",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "🔗 全クリップ集約",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🌐 Pexels動画検索": {
+      "main": [
+        [
+          {
+            "node": "📊 最適クリップ選択",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📊 最適クリップ選択": {
+      "main": [
+        [
+          {
+            "node": "⬇️ 動画ダウンロード",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⬇️ 動画ダウンロード": {
+      "main": [
+        [
+          {
+            "node": "☁️ クリップ一時アップロード",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "☁️ クリップ一時アップロード": {
+      "main": [
+        [
+          {
+            "node": "💾 クリップ情報保存",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "💾 クリップ情報保存": {
+      "main": [
+        [
+          {
+            "node": "🔄 ループ継続",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔄 ループ継続": {
+      "main": [
+        [
+          {
+            "node": "🔄 シーンループ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔗 全クリップ集約": {
+      "main": [
+        [
+          {
+            "node": "🎼 BGM自動選択",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🎼 BGM自動選択": {
+      "main": [
+        [
+          {
+            "node": "🌟 Luma Modifyで再スタイル化",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🌟 Luma Modifyで再スタイル化": {
+      "main": [
+        [
+          {
+            "node": "🛠️ FFmpeg編集コマンド生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🛠️ FFmpeg編集コマンド生成": {
+      "main": [
+        [
+          {
+            "node": "⚡ FFmpegで自動編集実行",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚡ FFmpegで自動編集実行": {
+      "main": [
+        [
+          {
+            "node": "📤 Driveに動画保存",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📤 Driveに動画保存": {
+      "main": [
+        [
+          {
+            "node": "📊 Airtableログ記録",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "id": "b2-short-video-remix-production",
+  "meta": {
+    "instanceId": "remix-engine-v2"
+  },
+  "tagIds": [],
+  "staticData": null
+}

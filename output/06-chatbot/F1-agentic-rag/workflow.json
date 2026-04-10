@@ -1,0 +1,293 @@
+{
+  "name": "F1 — Agentic RAG チャットボット",
+  "nodes": [
+    {
+      "name": "説明: Agentic RAG概要",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        20
+      ],
+      "parameters": {
+        "content": "F1 — Agentic RAG チャットボット\n\n質問を自律分解 → PDF/Web/DB横断検索 → 根拠引用付き日本語回答\n\n最新Agenticパターン（クエリルーティング・複数ツール・引用重視）を実装",
+        "width": 620,
+        "height": 180,
+        "color": 4
+      }
+    },
+    {
+      "name": "チャットメッセージ受信時",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1,
+      "position": [
+        280,
+        320
+      ],
+      "parameters": {
+        "options": {
+          "title": "Agentic RAG アシスタント",
+          "subtitle": "質問を分解して複数ソースから正確回答"
+        }
+      }
+    },
+    {
+      "name": "Agentic RAG エージェント",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [
+        680,
+        320
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "あなたは最先端のAgentic RAGアシスタントです。以下の手順を厳守:\n1. ユーザーの質問を自律的にサブクエリへ分解する\n2. Qdrant知識ベースツール（PDF/DB取り込み済みデータ）とウェブ検索ツールを必要に応じて複数回呼び出し、横断的に情報を収集\n3. 収集した事実のみを使い、ハルシネーションを絶対に避ける\n4. 回答は日本語で、根拠となる引用（出典・ページ・文言）を明記\n5. 回答末尾に使用ソース一覧を記載\n最新のクエリルーティング思考で正確性を最大化せよ。"
+        }
+      }
+    },
+    {
+      "name": "GPT-4o (メインLLM)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        180
+      ],
+      "parameters": {
+        "model": "{'__rl': true, 'mode': 'list', 'value': 'gpt-4o'}",
+        "options": {
+          "temperature": 0.1,
+          "maxTokens": 1200
+        }
+      }
+    },
+    {
+      "name": "Qdrant 知識ベースツール (PDF/DB)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        420
+      ],
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolName": "multi_source_knowledge",
+        "toolDescription": "PDF提案書・技術資料・DB抽出データからセマンティック検索。複数のドメインを横断的に扱う。",
+        "qdrantCollection": "{'__rl': true, 'mode': 'list', 'value': 'agentic_rag_collection'}",
+        "topK": 8,
+        "options": {}
+      }
+    },
+    {
+      "name": "ウェブ検索ツール",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        620
+      ],
+      "parameters": {
+        "toolName": "web_search_tool",
+        "toolDescription": "最新ウェブ情報や未収録の動的データを取得するための検索ツール。必要に応じてAgentが呼び出す。",
+        "options": {
+          "url": "https://api.serper.dev/search",
+          "method": "POST",
+          "responseFormat": "json"
+        }
+      }
+    },
+    {
+      "name": "OpenAI エンベッディング",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        420
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "name": "チャットメモリ",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1,
+      "position": [
+        680,
+        140
+      ],
+      "parameters": {
+        "contextWindowLength": 15
+      }
+    },
+    {
+      "name": "説明: 取り込みフロー",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        280,
+        860
+      ],
+      "parameters": {
+        "content": "=== ドキュメント取り込みフロー ===\nS3/Google DriveなどからPDF・CSV・JSONを取得 → 分割 → エンベッド → Qdrant保存\nこれによりPDF/Web/DB由来のデータを横断的に扱える基盤を構築",
+        "width": 520,
+        "height": 160,
+        "color": 5
+      }
+    },
+    {
+      "name": "ドキュメント取り込み開始",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        280,
+        1060
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "S3からファイル取得",
+      "type": "n8n-nodes-base.awsS3",
+      "typeVersion": 1,
+      "position": [
+        520,
+        1060
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "bucketName": "YOUR_S3_BUCKET",
+        "options": {}
+      }
+    },
+    {
+      "name": "ドキュメントローダー",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        780,
+        1060
+      ],
+      "parameters": {
+        "dataType": "binary",
+        "options": {}
+      }
+    },
+    {
+      "name": "再帰的テキスト分割",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        1060
+      ],
+      "parameters": {
+        "chunkSize": 1200,
+        "chunkOverlap": 150,
+        "options": {}
+      }
+    },
+    {
+      "name": "Qdrantへ挿入",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        1060
+      ],
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": "{'__rl': true, 'mode': 'list', 'value': 'agentic_rag_collection'}",
+        "options": {
+          "clearNamespace": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "チャットメッセージ受信時": {
+      "main": [
+        [
+          {
+            "node": "Agentic RAG エージェント",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ドキュメント取り込み開始": {
+      "main": [
+        [
+          {
+            "node": "S3からファイル取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "S3からファイル取得": {
+      "main": [
+        [
+          {
+            "node": "ドキュメントローダー",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ドキュメントローダー": {
+      "main": [
+        [
+          {
+            "node": "再帰的テキスト分割",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "再帰的テキスト分割": {
+      "main": [
+        [
+          {
+            "node": "Qdrantへ挿入",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI エンベッディング": {
+      "main": [
+        [
+          {
+            "node": "Qdrant 知識ベースツール",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Qdrantへ挿入",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "id": "f1-agentic-rag",
+  "meta": {
+    "instanceId": "f1-rag-2026"
+  },
+  "tagIds": []
+}

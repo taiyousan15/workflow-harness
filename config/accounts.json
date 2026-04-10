@@ -1,0 +1,14 @@
+{
+  "lang": "ja",
+  "note": "日本語圏の注目アカウントをGrok Live Searchのx_handlesに渡す。最後の@は不要。",
+  "handles": {
+    "ai_automation": [
+      "shota_imoto", "hAru_mAki_ch", "ai_lucky_sunny"
+    ],
+    "short_video_creators": [],
+    "business_ops": [],
+    "price_arbitrage": [],
+    "chatbot_dev": []
+  },
+  "comment": "初期値は空。運用しながら追加してください。"
+}

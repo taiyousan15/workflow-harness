@@ -1,0 +1,376 @@
+{
+  "name": "C1 — メール→Notion起票bot",
+  "nodes": [
+    {
+      "name": "Gmail受信トリガー",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 2,
+      "position": [
+        240,
+        340
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ]
+        },
+        "options": {
+          "readStatus": "unread"
+        }
+      }
+    },
+    {
+      "name": "メール内容正規化",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        480,
+        340
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "件名",
+              "type": "string",
+              "value": "={{ $json.subject || $json.payload?.headers?.find(h => h.name === 'Subject')?.value || '件名なし' }}"
+            },
+            {
+              "name": "送信者",
+              "type": "string",
+              "value": "={{ $json.from || $json.payload?.headers?.find(h => h.name === 'From')?.value || '' }}"
+            },
+            {
+              "name": "本文",
+              "type": "string",
+              "value": "={{ $json.text || $json.snippet || $json.payload?.body?.data || '本文なし' }}"
+            },
+            {
+              "name": "メッセージID",
+              "type": "string",
+              "value": "={{ $json.id || $json.messageId }}"
+            },
+            {
+              "name": "スレッドID",
+              "type": "string",
+              "value": "={{ $json.threadId }}"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      }
+    },
+    {
+      "name": "AI要約・分類・優先度判定",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        720,
+        340
+      ],
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "あなたは日本語のメール処理専門AIです。受信メールを正確に分析し、必ず有効なJSON形式のみで出力してください。他の説明文は一切含めないでください。"
+            },
+            {
+              "role": "user",
+              "content": "=以下のメールを分析してください。\n\n件名: {{ $json.件名 }}\n送信者: {{ $json.送信者 }}\n\n本文:\n{{ $json.本文 }}\n\n出力JSON形式:\n{\n  \"要約\": \"150文字以内の日本語要約\",\n  \"分類\": \"問い合わせ|クレーム|営業|パートナー|その他\",\n  \"優先度\": \"高|中|低\",\n  \"返信ドラフト\": \"丁寧な日本語の返信ドラフト全文\"\n}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 1200
+        },
+        "jsonOutput": true
+      }
+    },
+    {
+      "name": "AI出力解析",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nlet parsed = {};\ntry {\n  const content = input.text || input.message?.content || input.choices?.[0]?.message?.content || JSON.stringify(input);\n  parsed = typeof content === 'string' ? JSON.parse(content) : content;\n} catch (e) {\n  parsed = {\n    要約: input.text?.substring(0, 120) || '要約生成失敗',\n    分類: 'その他',\n    優先度: '中',\n    返信ドラフト: 'この度はご連絡いただきありがとうございます。内容を確認の上、改めてご連絡いたします。'\n  };\n}\nreturn [{\n  json: {\n    ...parsed,\n    元件名: $('メール内容正規化').item.json.件名,\n    元送信者: $('メール内容正規化').item.json.送信者,\n    メッセージID: $('メール内容正規化').item.json.メッセージID,\n    スレッドID: $('メール内容正規化').item.json.スレッドID\n  }\n}];"
+      }
+    },
+    {
+      "name": "Notion DB自動起票",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        340
+      ],
+      "parameters": {
+        "operation": "create",
+        "parentId": "YOUR_NOTION_DATABASE_ID",
+        "parentType": "database_id",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "name": "タイトル",
+              "type": "title",
+              "value": "={{ $json.元件名 }}"
+            },
+            {
+              "name": "要約",
+              "type": "rich_text",
+              "value": "={{ $json.要約 }}"
+            },
+            {
+              "name": "分類",
+              "type": "select",
+              "value": "={{ $json.分類 }}"
+            },
+            {
+              "name": "優先度",
+              "type": "select",
+              "value": "={{ $json.優先度 }}"
+            },
+            {
+              "name": "送信者",
+              "type": "rich_text",
+              "value": "={{ $json.元送信者 }}"
+            },
+            {
+              "name": "ステータス",
+              "type": "status",
+              "value": "未対応"
+            }
+          ]
+        },
+        "additionalFields": {
+          "children": "={{ [{ \"object\": \"block\", \"type\": \"paragraph\", \"paragraph\": { \"rich_text\": [{ \"type\": \"text\", \"text\": { \"content\": $json.返信ドラフト } }] } }] }}"
+        }
+      }
+    },
+    {
+      "name": "Slack通知",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        340
+      ],
+      "parameters": {
+        "operation": "post",
+        "select": "channel",
+        "channelId": "YOUR_SLACK_CHANNEL",
+        "text": "=🚨 *新着メールがNotionに起票されました*\n\n*件名*: {{ $json.元件名 }}\n*分類*: {{ $json.分類 }} | *優先度*: {{ $json.優先度 }}\n*要約*: {{ $json.要約 }}\n\nNotionページを確認して対応してください。",
+        "additionalFields": {
+          "blocksUi": {
+            "blocksValues": []
+          }
+        }
+      }
+    },
+    {
+      "name": "Gmail返信ドラフト生成",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        340
+      ],
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "=Re: {{ $json.元件名 }}",
+        "message": "={{ $json.返信ドラフト }}",
+        "to": "={{ $json.元送信者 }}",
+        "options": {
+          "threadId": "={{ $json.スレッドID }}"
+        }
+      }
+    },
+    {
+      "name": "ワークフロー概要",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        40
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 160,
+        "content": "# C1 メール→Notion起票bot\n\n**処理フロー**\nGmail受信 → AI（要約・分類・優先度判定）→ Notion DB自動起票 → Slack通知 → Gmail返信ドラフト生成\n\nすべての処理を日本語で実行。2024最新のNotion Rich TextとOpenAI構造化出力を活用。",
+        "color": 5
+      }
+    },
+    {
+      "name": "ステップ1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        620
+      ],
+      "parameters": {
+        "width": 220,
+        "height": 100,
+        "content": "### 1️⃣ Gmail受信\n未読メールをリアルタイム監視（OAuth2対応）",
+        "color": 2
+      }
+    },
+    {
+      "name": "ステップ2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        620
+      ],
+      "parameters": {
+        "width": 220,
+        "height": 100,
+        "content": "### 2️⃣ AI分析\ngpt-4o-miniで要約・分類・優先度・返信ドラフトをJSON構造化",
+        "color": 3
+      }
+    },
+    {
+      "name": "ステップ3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        620
+      ],
+      "parameters": {
+        "width": 220,
+        "height": 100,
+        "content": "### 3️⃣ Notion起票\nv1.3 APIでRich Text対応。分類・優先度を自動タグ付け",
+        "color": 4
+      }
+    },
+    {
+      "name": "ステップ4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        620
+      ],
+      "parameters": {
+        "width": 220,
+        "height": 100,
+        "content": "### 4️⃣ Slack通知\n@channel相当の通知で即時チーム共有",
+        "color": 6
+      }
+    },
+    {
+      "name": "ステップ5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        620
+      ],
+      "parameters": {
+        "width": 240,
+        "height": 100,
+        "content": "### 5️⃣ 返信ドラフト\nAI生成文をGmail下書きとして自動保存",
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Gmail受信トリガー": {
+      "main": [
+        [
+          {
+            "node": "メール内容正規化",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "メール内容正規化": {
+      "main": [
+        [
+          {
+            "node": "AI要約・分類・優先度判定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI要約・分類・優先度判定": {
+      "main": [
+        [
+          {
+            "node": "AI出力解析",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI出力解析": {
+      "main": [
+        [
+          {
+            "node": "Notion DB自動起票",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion DB自動起票": {
+      "main": [
+        [
+          {
+            "node": "Slack通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack通知": {
+      "main": [
+        [
+          {
+            "node": "Gmail返信ドラフト生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "id": "c1-email-notion-bot",
+  "meta": {
+    "instanceId": "new-workflow"
+  },
+  "staticData": null
+}
